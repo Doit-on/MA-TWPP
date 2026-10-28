@@ -484,10 +484,10 @@
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                   <span class="w-6 h-6 rounded-full bg-slate-900 text-white text-xs font-mono-code font-bold flex items-center justify-center">3</span>
-                  <span class="text-xs font-bold uppercase tracking-wider text-slate-800">📸 บันทึกหลักฐานภาพถ่ายหน้างาน (Photo Gallery - บังคับก่อน ≥ 5 ภาพ และหลัง ≥ 5 ภาพ)</span>
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-800">📸 บันทึกหลักฐานภาพถ่ายหน้างาน (Photo Gallery - แนบได้มากกว่า 1 ภาพ แต่ไม่เกิน 5 ภาพ)</span>
                 </div>
                 <span class="text-[11px] font-mono-code font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded">
-                  * กฎความปลอดภัย: ก่อนซ่อม ≥ 5 ภาพ / หลังซ่อม ≥ 5 ภาพ
+                  * มาตรฐานภาพถ่าย: แนบได้ 1 ถึง 5 ภาพ (เลือกมากกว่า 1 ภาพพร้อมกันได้)
                 </span>
               </div>
 
@@ -500,23 +500,23 @@
                         <span>📸 ภาพก่อนซ่อม (BEFORE)</span>
                       </label>
                       <span id="r1BeforeCounterBadge" class="text-[11px] font-mono-code font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-800 border border-rose-300">
-                        0 / 5 ภาพ ⚠️ (ขาดอีก 5)
+                        0 / 5 ภาพ ⚠️ (ยังไม่ได้แนบ)
                       </span>
                     </div>
                     <input type="file" id="r1BeforeFile" accept="image/*" multiple capture="environment" onchange="FMMS.handleMultiImageUpload(event, 'before')" class="hidden">
                     <div class="flex items-center gap-2 mb-2">
                       <button type="button" onclick="document.getElementById('r1BeforeFile').click()" class="flex-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold py-2 px-3 rounded-md transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                        <span>📷 ถ่ายภาพ / เพิ่มรูปก่อนซ่อม</span>
+                        <span>📷 ถ่ายภาพ / เพิ่มรูปก่อนซ่อม (สูงสุด 5 ภาพ)</span>
                       </button>
                       <button type="button" onclick="FMMS.clearImages('before')" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 rounded-md border border-slate-200 transition" title="ล้างรูปก่อนซ่อมทั้งหมด">
                         🗑️ ล้าง
                       </button>
                     </div>
-                    <div id="r1BeforeMeta" class="text-[11px] text-slate-500 mb-2">ยังไม่ได้เลือกรูป (แตะเพื่อถ่ายรูปหรือเลือกหลายภาพพร้อมกันได้)</div>
+                    <div id="r1BeforeMeta" class="text-[11px] text-slate-500 mb-2">ยังไม่ได้เลือกรูป (แตะเพื่อถ่ายรูปหรือเลือกมากกว่า 1 ภาพพร้อมกันได้ สูงสุด 5 ภาพ)</div>
                   </div>
                   <!-- Gallery Grid Container -->
                   <div id="r1BeforeGallery" class="grid grid-cols-3 sm:grid-cols-5 gap-2 min-h-[90px] p-2 bg-white rounded border border-slate-200">
-                    <div class="col-span-3 sm:col-span-5 text-center py-6 text-xs text-slate-400">ยังไม่มีรูปภาพก่อนทำ (ต้องแนบอย่างน้อย 5 ภาพ)</div>
+                    <div class="col-span-3 sm:col-span-5 text-center py-6 text-xs text-slate-400">ยังไม่มีรูปภาพก่อนทำ (แนบได้มากกว่า 1 ภาพ แต่ไม่เกิน 5 ภาพ)</div>
                   </div>
                 </div>
 
@@ -534,17 +534,17 @@
                     <input type="file" id="r1AfterFile" accept="image/*" multiple capture="environment" onchange="FMMS.handleMultiImageUpload(event, 'after')" class="hidden">
                     <div class="flex items-center gap-2 mb-2">
                       <button type="button" onclick="document.getElementById('r1AfterFile').click()" class="flex-1 bg-white hover:bg-slate-100 border border-slate-300 text-slate-800 text-xs font-semibold py-2 px-3 rounded-md transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer">
-                        <span>📷 ถ่ายภาพ / เพิ่มรูปหลังซ่อม</span>
+                        <span>📷 ถ่ายภาพ / เพิ่มรูปหลังซ่อม (สูงสุด 5 ภาพ)</span>
                       </button>
                       <button type="button" onclick="FMMS.clearImages('after')" class="px-2.5 py-2 text-xs bg-slate-100 hover:bg-rose-50 text-slate-500 hover:text-rose-600 rounded-md border border-slate-200 transition" title="ล้างรูปหลังซ่อมทั้งหมด">
                         🗑️ ล้าง
                       </button>
                     </div>
-                    <div id="r1AfterMeta" class="text-[11px] text-slate-500 mb-2">ยังไม่ได้เลือกรูป (แนบเมื่อปฏิบัติงานเสร็จสิ้น ไม่น้อยกว่า 5 ภาพ)</div>
+                    <div id="r1AfterMeta" class="text-[11px] text-slate-500 mb-2">ยังไม่ได้เลือกรูป (แนบเมื่อปฏิบัติงานเสร็จสิ้น 1 ถึง 5 ภาพ)</div>
                   </div>
                   <!-- Gallery Grid Container -->
                   <div id="r1AfterGallery" class="grid grid-cols-3 sm:grid-cols-5 gap-2 min-h-[90px] p-2 bg-white rounded border border-slate-200">
-                    <div class="col-span-3 sm:col-span-5 text-center py-6 text-xs text-slate-400">ยังไม่มีรูปภาพหลังทำ (เมื่อปิดงานต้องแนบอย่างน้อย 5 ภาพ)</div>
+                    <div class="col-span-3 sm:col-span-5 text-center py-6 text-xs text-slate-400">ยังไม่มีรูปภาพหลังทำ (แนบได้มากกว่า 1 ภาพ แต่ไม่เกิน 5 ภาพ)</div>
                   </div>
                 </div>
               </div>
@@ -1990,7 +1990,7 @@
             <label class="block cursor-pointer">
               <input type="file" id="trackAfterFileInput" multiple accept="image/*" class="hidden" onchange="FMMS.handleTrackingAfterPhotoUpload(event)">
               <div class="w-full py-2 px-3 border border-dashed border-teal-400 rounded bg-white hover:bg-teal-50 text-teal-800 font-semibold text-center transition">
-                + เพิ่ม/แนบภาพหลังซ่อม (เกณฑ์ ≥ 5 ภาพ)
+                + เพิ่ม/แนบภาพหลังซ่อม (แนบได้มากกว่า 1 ภาพ แต่ไม่เกิน 5 ภาพ)
               </div>
             </label>
           </div>
