@@ -4,22 +4,24 @@
  * Facility Maintenance Management System (FMMS Enterprise v2.9.4-ENT)
  * ============================================================================
  * Bound Resources:
- * - Google Sheets (Data MA TWPP): 1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ
- * - Google Drive Root Storage:    1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx
+ * - Google Sheets (Data MA TWPP): Loaded from .env (GOOGLE_SHEET_ID)
+ * - Google Drive Root Storage:    Loaded from .env (GOOGLE_DRIVE_FOLDER_ID)
  * ============================================================================
  */
 
 const FMMS = (function() {
   'use strict';
 
+  const runtimeEnv = (typeof window !== 'undefined' && window.__ENV__) || {};
+
   const DEFAULT_CONFIG = {
-    gasWebAppUrl: 'https://script.google.com/macros/s/AKfycbwfBDxHrVGtMuWjz1FkP0B8eL83jAp66E-JYFvB7EvQs_QjZnXnteLKUspE4dAEGpFM/exec',
-    spreadsheetId: '1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ',
-    driveFolderId: '1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx',
-    orgName: 'ฝ่ายบริหารงานวิศวกรรมและซ่อมบำรุงอาคาร (Data MA TWPP)',
+    gasWebAppUrl: runtimeEnv.GAS_WEBAPP_URL || '',
+    spreadsheetId: runtimeEnv.GOOGLE_SHEET_ID || '',
+    driveFolderId: runtimeEnv.GOOGLE_DRIVE_FOLDER_ID || '',
+    orgName: runtimeEnv.ORG_NAME || 'ฝ่ายบริหารงานวิศวกรรมและซ่อมบำรุงอาคาร (Data MA TWPP)',
     defaultRoleUser: '',
-    lineToken: '',
-    lineTargetId: '',
+    lineToken: runtimeEnv.LINE_CHANNEL_ACCESS_TOKEN || '',
+    lineTargetId: runtimeEnv.LINE_TARGET_ID || '',
     lastSavedBy: 'USR-2026-0001 (คุณนิพนธ์ - System Admin)',
     lastSavedAt: '2026-10-26T22:00:00+07:00'
   };
@@ -75,12 +77,12 @@ const FMMS = (function() {
       if (hV) hV.textContent = 'v2.9.4-ENT';
       const lV = document.getElementById('landingBuildVer');
       if (lV) lV.textContent = 'v2.9.4-ENT';
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try {
       // Clear legacy permanent deletion blocklist so live Google Sheet records are never suppressed
       localStorage.removeItem(STORAGE_KEYS.DELETED_TASKS);
       state.deletedTaskIds = [];
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try { initDeviceId(); } catch (e) { console.warn('initDeviceId error:', e); }
     try { loadConfig(); } catch (e) { console.warn('loadConfig error:', e); }
     try { loadOrSeedDatabase(); } catch (e) { console.warn('loadOrSeedDatabase error:', e); }
@@ -102,7 +104,7 @@ const FMMS = (function() {
       window.addEventListener('offline', function() {
         updateConnectionUI(false, 0, 'OFFLINE (Local Queue Active)');
       });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
 
     // Real-Time Auto-sync polling every 8 seconds across all devices
     setInterval(function() {
@@ -135,7 +137,7 @@ const FMMS = (function() {
     if (syncChannel) {
       try {
         syncChannel.postMessage({ action: action, detail: detail, timestamp: Date.now() });
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }
   }
 
@@ -219,6 +221,20 @@ const FMMS = (function() {
     setText('cfgLastSavedAt', formatThaiDateTime(state.config.lastSavedAt));
     setText('loginSheetIdDisplay', state.config.spreadsheetId);
     setText('loginDriveIdDisplay', state.config.driveFolderId);
+    setText('landingSheetIdDisplay', state.config.spreadsheetId ? (state.config.spreadsheetId.substring(0, 10) + '...') : '-');
+    setText('landingDriveIdDisplay', state.config.driveFolderId ? (state.config.driveFolderId.substring(0, 10) + '...') : '-');
+    const navLink = document.getElementById('navSheetLink');
+    if (navLink && state.config.spreadsheetId) {
+      navLink.href = 'https://docs.google.com/spreadsheets/d/' + state.config.spreadsheetId;
+    }
+    const syncSheetLnk = document.getElementById('cloudSyncSheetLink');
+    if (syncSheetLnk && state.config.spreadsheetId) {
+      syncSheetLnk.href = 'https://docs.google.com/spreadsheets/d/' + state.config.spreadsheetId;
+    }
+    const syncDriveLnk = document.getElementById('cloudSyncDriveLink');
+    if (syncDriveLnk && state.config.driveFolderId) {
+      syncDriveLnk.href = 'https://drive.google.com/drive/folders/' + state.config.driveFolderId;
+    }
   }
 
   function loadOrSeedDatabase() {
@@ -1110,7 +1126,7 @@ const FMMS = (function() {
   function selectRoleForLogin(username) {
     // Clear any previous session so user MUST authenticate
     state.session = null;
-    try { localStorage.removeItem(STORAGE_KEYS.SESSION); } catch (_) {}
+    try { localStorage.removeItem(STORAGE_KEYS.SESSION); } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
 
     openLoginModal(username);
   }
@@ -1153,13 +1169,13 @@ const FMMS = (function() {
         } else if (usernameInput) {
           usernameInput.focus();
         }
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }, 150);
   }
 
   function enterLoginFromLanding() {
     state.session = null;
-    try { localStorage.removeItem(STORAGE_KEYS.SESSION); } catch (_) {}
+    try { localStorage.removeItem(STORAGE_KEYS.SESSION); } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     openLoginModal('');
   }
 
@@ -1299,7 +1315,7 @@ const FMMS = (function() {
       if (raw) {
         state.session = JSON.parse(raw);
       }
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   function applySessionToUI() {
@@ -1620,7 +1636,7 @@ const FMMS = (function() {
           if (Array.isArray(arr)) {
             return arr.map(normalizeImageUrl).filter(Boolean);
           }
-        } catch (_) {}
+        } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
       }
       if (trimmed.includes('|')) {
         return trimmed.split('|').map(function(s) { return normalizeImageUrl(s.trim()); }).filter(Boolean);
@@ -3200,7 +3216,7 @@ const FMMS = (function() {
     if (stateChanged) {
       try {
         localStorage.setItem(STORAGE_KEYS.DB_STATE, JSON.stringify(state.db));
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }
   }
 
@@ -4608,7 +4624,7 @@ const FMMS = (function() {
           await instance.stop();
         }
         instance.clear();
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }
     const vp = document.getElementById('qrReaderViewport');
     if (vp && !state.qrScannerInstance) {
@@ -4705,7 +4721,7 @@ const FMMS = (function() {
       const html5QrCode = new Html5Qrcode('qrReaderViewport');
       const decodedText = await html5QrCode.scanFile(file, true);
       applyProvisioningToken(decodedText);
-      try { html5QrCode.clear(); } catch (_) {}
+      try { html5QrCode.clear(); } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     } catch (err) {
       showToast('ไม่พบ QR Code ในรูปภาพที่เลือก', 'กรุณาตรวจสอบว่าภาพมีความคมชัดและมี QR Code ชัดเจน', 'error');
     }
@@ -6204,7 +6220,7 @@ const FMMS = (function() {
         if (state.activeEditingItem) {
           releaseItemLock(state.activeEditingItem.targetId);
         }
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     });
   }
 
@@ -6222,7 +6238,7 @@ const FMMS = (function() {
 
     try {
       localStorage.setItem('FMMS_PRESENCE_' + state.deviceId, JSON.stringify(presenceData));
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
 
     // Scan all active presence keys in localStorage
     const activeUsers = [];
@@ -6246,10 +6262,10 @@ const FMMS = (function() {
                 localStorage.removeItem(key); // Clean stale presence
               }
             }
-          } catch (_) {}
+          } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
         }
       }
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
 
     // Ensure at least 1 (current user) is displayed
     const count = Math.max(1, activeUsers.length);
@@ -6280,7 +6296,7 @@ const FMMS = (function() {
               seen.add(p.deviceId);
               activeList.push(p);
             }
-          } catch (_) {}
+          } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
         }
       }
 
@@ -6373,7 +6389,7 @@ const FMMS = (function() {
     if (!targetId) return;
     try {
       localStorage.removeItem('FMMS_LOCK_' + targetId);
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     if (state.activeEditingItem && state.activeEditingItem.targetId === targetId) {
       state.activeEditingItem = null;
     }
@@ -6852,7 +6868,7 @@ const FMMS = (function() {
       }).catch(function(err) {
         console.warn('Sync pilot project warning:', err);
       });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   async function deletePilotProject(projectId) {
@@ -6878,7 +6894,7 @@ const FMMS = (function() {
 
     try {
       postToGasBackend('deletePilotProject', { projectId: projectId });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   function populateActiveProjectDropdown() {
@@ -7151,7 +7167,7 @@ const FMMS = (function() {
         projectId: activeProject.ProjectID,
         milestones: updatedMs
       });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   function openMilestoneInspectionModal(milestoneId) {
@@ -7315,7 +7331,7 @@ const FMMS = (function() {
           InspectionPhotos: m.InspectionPhotos
         }
       });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   function openMilestonePaymentModal(milestoneId) {
@@ -7461,7 +7477,7 @@ const FMMS = (function() {
           PaymentSlipURL: m.PaymentSlipURL
         }
       });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   function renderPilotRetentionTable() {

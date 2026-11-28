@@ -4,8 +4,8 @@
  * Backend API & Database Controller (Google Apps Script)
  * ============================================================================
  * Connected Resources:
- * - Google Sheets (Data MA TWPP): 1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ
- * - Google Drive (Root Storage):  1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx
+ * - Google Sheets (Data MA TWPP): Configured via ScriptProperties / Bound Spreadsheet
+ * - Google Drive (Root Storage):  Configured via ScriptProperties
  *
  * Security & Reliability Standards:
  * 1. Mutex Concurrency Lock (LockService) to prevent duplicate Document/Task IDs
@@ -21,8 +21,29 @@
  */
 
 const CONFIG = {
-  SPREADSHEET_ID: '1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ',
-  DRIVE_FOLDER_ID: '1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx',
+  SPREADSHEET_ID: (function() {
+    try {
+      const prop = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+      if (prop && prop.trim()) return prop.trim();
+    } catch (eProp) {
+      Logger.log('Spreadsheet prop read error: ' + eProp);
+    }
+    try {
+      return SpreadsheetApp.getActiveSpreadsheet().getId();
+    } catch (eActive) {
+      Logger.log('Active spreadsheet read error: ' + eActive);
+      return '';
+    }
+  })(),
+  DRIVE_FOLDER_ID: (function() {
+    try {
+      const prop = PropertiesService.getScriptProperties().getProperty('DRIVE_FOLDER_ID');
+      if (prop && prop.trim()) return prop.trim();
+    } catch (eDrive) {
+      Logger.log('Drive folder prop read error: ' + eDrive);
+    }
+    return '';
+  })(),
   SYSTEM_NAME: 'FMMS - Data MA TWPP',
   VERSION: '2.9.4-ENT',
   TIMEZONE: 'Asia/Bangkok',
@@ -254,7 +275,7 @@ function doPost(e) {
         clientInfo: 'GAS-doPost',
         status: 'ERROR'
       });
-    } catch (_) {}
+    } catch (_) { Logger.log('Non-fatal error caught: ' + _); }
 
     return jsonResponse({
       ok: false,
@@ -1417,7 +1438,7 @@ function saveBase64ToDriveFolder(taskId, tag, base64DataUrl) {
   const file = taskFolder.createFile(blob);
   try {
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (_) {}
+  } catch (_) { Logger.log('Non-fatal error caught: ' + _); }
 
   return {
     fileId: file.getId(),
@@ -1973,7 +1994,7 @@ function getSystemSetting(key, defaultValue) {
   try {
     const prop = PropertiesService.getScriptProperties().getProperty(key);
     if (prop) return String(prop).trim();
-  } catch (_) {}
+  } catch (_) { Logger.log('Non-fatal error caught: ' + _); }
   return defaultValue || '';
 }
 

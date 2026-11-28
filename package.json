@@ -1,0 +1,9 @@
+{
+  "name": "fmms-enterprise-webapp",
+  "version": "2.9.4",
+  "type": "module",
+  "scripts": {
+    "audit": "node verify_standards.js",
+    "test": "node verify_standards.js"
+  }
+}

@@ -134,8 +134,8 @@
 
     <!-- Bottom Resource Verification Strip -->
     <div class="max-w-6xl w-full mx-auto border-t border-slate-800/80 pt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-code text-slate-400 relative z-10">
-      <div>GOOGLE SHEET ID: <strong class="text-slate-200">1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ</strong></div>
-      <div>GOOGLE DRIVE ID: <strong class="text-slate-200">1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx</strong></div>
+      <div>GOOGLE SHEET ID: <strong class="text-slate-200" id="landingSheetIdDisplay">Data MA TWPP</strong></div>
+      <div>GOOGLE DRIVE ID: <strong class="text-slate-200" id="landingDriveIdDisplay">Root Storage</strong></div>
     </div>
   </div>
 
@@ -249,7 +249,7 @@
         </span>
         <span class="text-slate-600 hidden sm:inline">|</span>
         <span class="font-mono-code text-slate-400 hidden sm:inline">
-          SHEET: <a href="https://docs.google.com/spreadsheets/d/1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ/edit?gid=0#gid=0" target="_blank" rel="noopener" class="text-teal-400 hover:underline">Data MA TWPP ↗</a>
+          SHEET: <a id="navSheetLink" href="https://docs.google.com" target="_blank" rel="noopener" class="text-teal-400 hover:underline">Data MA TWPP ↗</a>
         </span>
       </div>
 
@@ -1381,12 +1381,12 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label class="block font-semibold text-slate-700 mb-1">Google Sheet ID (Data MA TWPP) *</label>
-                <input type="text" id="cfgSheetId" required value="1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ"
+                <input type="text" id="cfgSheetId" required value="" placeholder="กำหนดผ่าน .env หรือ QR Provisioning"
                   class="w-full border border-slate-300 rounded-md px-3 py-2 font-mono-code text-xs bg-slate-50">
               </div>
               <div>
                 <label class="block font-semibold text-slate-700 mb-1">Google Drive Folder ID (Root Storage) *</label>
-                <input type="text" id="cfgDriveId" required value="1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx"
+                <input type="text" id="cfgDriveId" required value="" placeholder="กำหนดผ่าน .env หรือ QR Provisioning"
                   class="w-full border border-slate-300 rounded-md px-3 py-2 font-mono-code text-xs bg-slate-50">
               </div>
             </div>
@@ -2130,10 +2130,10 @@
                 <span class="text-base text-emerald-600">📊</span>
                 <span>Google Sheet (Data MA TWPP)</span>
               </div>
-              <div class="text-slate-500 font-mono-code text-[10px] break-all">ID: 1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ</div>
+              <div class="text-slate-500 font-mono-code text-[10px] break-all" id="cloudSyncSheetIdDisplay">Google Sheet (Data MA TWPP)</div>
               <div class="mt-1 text-slate-600">สถานะ: <strong class="text-emerald-700">อัปเดต 8 Tabs สมบูรณ์</strong></div>
             </div>
-            <a href="https://docs.google.com/spreadsheets/d/1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ/edit" target="_blank" rel="noopener"
+            <a id="cloudSyncSheetLink" href="#" target="_blank" rel="noopener"
               class="mt-2 text-teal-700 hover:text-teal-900 font-semibold inline-flex items-center gap-1 hover:underline">
               <span>เปิดดูชีต Google Sheet</span>
               <span>↗</span>
@@ -2146,10 +2146,10 @@
                 <span class="text-base text-blue-600">📁</span>
                 <span>Google Drive (คลังรูปภาพ & PDF)</span>
               </div>
-              <div class="text-slate-500 font-mono-code text-[10px] break-all">ID: 1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx</div>
+              <div class="text-slate-500 font-mono-code text-[10px] break-all" id="cloudSyncDriveIdDisplay">Google Drive Root Storage</div>
               <div class="mt-1 text-slate-600">สถานะ: <strong class="text-blue-700">จัดเก็บ Before/After ครบ</strong></div>
             </div>
-            <a href="https://drive.google.com/drive/folders/1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx" target="_blank" rel="noopener"
+            <a id="cloudSyncDriveLink" href="#" target="_blank" rel="noopener"
               class="mt-2 text-blue-700 hover:text-blue-900 font-semibold inline-flex items-center gap-1 hover:underline">
               <span>เปิดดูโฟลเดอร์ Google Drive</span>
               <span>↗</span>
@@ -2844,7 +2844,9 @@
     </div>
   </div>
 
-<script src="app.js?v=2.9.4-ENT"></script>
+<script src="env.js?v=2.9.4-ENT"></script>
+  <script type="module" src="src/main.js?v=2.9.4-ENT"></script>
+  <script src="app.js?v=2.9.4-ENT"></script>
 
   <!-- ========================================================================= -->
   <!-- PERSONAL TASK WELCOME MODAL (v2.9.4-ENT)                                  -->
