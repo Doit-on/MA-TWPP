@@ -1,15 +1,16 @@
 /* ============================================================================
- * NIPON DEVHUB PASTEL MINIMAL THEME + VISUAL CRAFT + DARK MODE + A11Y
- * Master Standard v2.2.7 (60-30-10 Pastel Minimal, Layered 1px Surfaces,
- * Clean Data Tables, Functional Motion Only, Skeleton Loading, Zero Pure Black)
+ * NIPON DEVHUB PASTEL MINIMAL × BENTO GRID UI SYSTEM (v3.1.1-ENT)
+ * High-Contrast Flat Widgets • Light & Dark Mode • Functional Motion Only
+ * Zero Heavy Borders / Zero Diffuse Shadows • Sarabun + Source Code Pro
  * ============================================================================ */
 
 :root {
-  --nd-surface: #FFF8F5;
-  --nd-card: #FFFFFF;
-  --nd-sidebar: #FCF2EB;
-  --nd-outline: #C2C8C2;
-  --nd-text: #193629;
+  --nd-surface: #F3ECE6;       /* Warm Pastel Canvas for clear flat card separation */
+  --nd-card: #FFFFFF;          /* Crisp Light Bento Card */
+  --nd-card-dark: #264336;     /* High-Contrast Deep Forest Brand Bento Card */
+  --nd-sidebar: #FCF6F1;       /* Soft Tinted Panel Header */
+  --nd-outline: #DDD5CE;       /* Hairline divider for table rows & inputs only */
+  --nd-text: #193629;          /* Deep Forest Ink (never pure #000000 on screen) */
   --nd-muted: #52635B;
   --nd-primary: #264336;
   --nd-primary-hover: #1D3429;
@@ -19,19 +20,21 @@
   --nd-error-bg: #FFDAD6;
   --nd-error-fg: #93000A;
   --nd-error-border: #BA1A1A;
-  --nd-radius-outer: 12px;
-  --nd-radius-inner: 8px;
+  --bento-radius: 24px;
+  --bento-pill: 9999px;
+  --bento-input: 14px;
 }
 
 html.dark {
-  --nd-surface: #17130F;
+  --nd-surface: #15120F;
   --nd-card: #221D18;
-  --nd-sidebar: #1D1814;
+  --nd-card-dark: #1B3328;
+  --nd-sidebar: #1B1713;
   --nd-outline: #3B352E;
   --nd-text: #F5EFEA;
   --nd-muted: #BEB5AC;
-  --nd-primary: #264336;
-  --nd-primary-hover: #315645;
+  --nd-primary: #2D5342;
+  --nd-primary-hover: #376450;
   --nd-sage: #1E3A2B;
   --nd-peach: #38251E;
   --nd-butter: #3B2C1A;
@@ -67,7 +70,7 @@ th.text-right {
   font-family: 'Source Code Pro', monospace !important;
 }
 
-/* Functional Motion Only: Disable idle pulse/floating distractions */
+/* Functional Motion Only: Disable idle pulse animations */
 .animate-pulse,
 .status-dot-live,
 .pulse-dot {
@@ -75,57 +78,148 @@ th.text-right {
 }
 
 a, button, input, select, textarea, tr {
-  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 150ms ease;
 }
 
-/* Layered 1px Surfaces */
+/* Bento Canvas & High-Contrast Hero Backgrounds */
 .arch-workspace-bg {
   background-color: var(--nd-surface) !important;
-  background-image: radial-gradient(var(--nd-outline) 0.5px, transparent 0.5px) !important;
-  background-size: 24px 24px !important;
+  background-image: none !important;
 }
 
 .arch-login-bg {
   background-color: #264336 !important;
   background-image:
-    radial-gradient(circle at 18% 20%, rgba(215, 248, 230, 0.14) 0%, transparent 45%),
-    linear-gradient(145deg, #193629 0%, #264336 58%, #1E352B 100%) !important;
+    radial-gradient(circle at 15% 18%, rgba(215, 248, 230, 0.16) 0%, transparent 45%),
+    radial-gradient(circle at 85% 82%, rgba(255, 237, 231, 0.12) 0%, transparent 45%),
+    linear-gradient(145deg, #193629 0%, #264336 60%, #1F392E 100%) !important;
 }
 
 html.dark .arch-login-bg {
-  background-color: #17130F !important;
-  background-image: linear-gradient(145deg, #17130F 0%, #1F2A24 55%, #1D1814 100%) !important;
+  background-color: #15120F !important;
+  background-image: linear-gradient(145deg, #15120F 0%, #1E2E26 55%, #1B1713 100%) !important;
 }
 
 .arch-banner-bg {
   background-color: #264336 !important;
-  background-image: linear-gradient(95deg, #193629 0%, #264336 68%, #2F5242 100%) !important;
+  background-image: none !important;
 }
 
 body > header {
   background-color: #264336 !important;
-  border-bottom: 1px solid var(--nd-outline) !important;
+  border-bottom: none !important;
 }
 
 html.dark body > header {
-  background-color: #1D1814 !important;
-  border-bottom-color: #3B352E !important;
+  background-color: #1B1713 !important;
+  border-bottom: 1px solid #3B352E !important;
 }
 
-.enterprise-card {
+/* ============================================================================
+ * BENTO GRID FLAT WIDGETS (High-Contrast Flat, 24px Radius, Zero Heavy Shadows)
+ * ============================================================================ */
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1024px) {
+  .bento-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 640px) {
+  .bento-grid { grid-template-columns: 1fr; }
+}
+
+.enterprise-card,
+.bento-card {
   background: var(--nd-card) !important;
-  border: 1px solid var(--nd-outline) !important;
-  border-radius: var(--nd-radius-outer) !important;
-  box-shadow: 0 1px 2px rgba(25, 54, 41, 0.04) !important;
+  color: var(--nd-text);
+  border: none !important;
+  border-radius: var(--bento-radius) !important;
+  box-shadow: none !important;
+}
+
+.bento-card-dark {
+  background: var(--nd-card-dark) !important;
+  color: #FFFFFF !important;
+  border: none !important;
+  border-radius: var(--bento-radius) !important;
+  box-shadow: none !important;
+}
+
+.bento-card-dark .text-slate-900,
+.bento-card-dark .text-slate-800,
+.bento-card-dark .text-slate-700,
+.bento-card-dark .text-slate-600,
+.bento-card-dark .text-slate-500 {
+  color: rgba(255, 255, 255, 0.88) !important;
+}
+
+.bento-card-dark .bento-metric-value {
+  color: #D7F8E6 !important;
+}
+
+.bento-pill {
+  border-radius: var(--bento-pill) !important;
 }
 
 .enterprise-panel-header {
   background: var(--nd-sidebar) !important;
   border-bottom: 1px solid var(--nd-outline) !important;
   color: var(--nd-text) !important;
+  border-top-left-radius: var(--bento-radius);
+  border-top-right-radius: var(--bento-radius);
 }
 
-/* Clean Data Tables: Horizontal 1px Dividers Only (No Vertical Grid Clutter) */
+/* Bento Login & Landing Card Polish */
+#authOverlay > div {
+  border-radius: 28px !important;
+  border: none !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28) !important;
+  background: var(--nd-card) !important;
+  color: var(--nd-text) !important;
+}
+
+/* Password Field + Accessible 44x44px Show/Hide Eye Button */
+.pw-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.pw-input-wrap input {
+  width: 100%;
+  padding-right: 48px !important;
+}
+
+.pw-toggle-btn {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--nd-muted);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.pw-toggle-btn:hover {
+  background: var(--nd-sidebar);
+  color: var(--nd-text);
+}
+
+/* Clean Data Tables: Horizontal 1px Dividers Only (No Vertical Borders) */
 main table {
   border-collapse: collapse;
   width: 100%;
@@ -148,24 +242,24 @@ main table tbody td {
 }
 
 main table tbody tr:hover {
-  background-color: rgba(215, 248, 230, 0.28) !important;
+  background-color: rgba(215, 248, 230, 0.34) !important;
 }
 
 html.dark main table tbody tr:hover {
-  background-color: rgba(38, 67, 54, 0.25) !important;
+  background-color: rgba(38, 67, 54, 0.28) !important;
 }
 
-/* Uniform Form Inputs & Focus Rings (4px Grid + Nested Radii) */
+/* Uniform 14px Rounded Inputs & Focus Ring */
 input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
 select {
   min-height: 44px;
-  border-radius: var(--nd-radius-inner) !important;
-  border-color: var(--nd-outline) !important;
+  border-radius: var(--bento-input) !important;
+  border: 1px solid var(--nd-outline) !important;
 }
 
 textarea {
-  border-radius: var(--nd-radius-inner) !important;
-  border-color: var(--nd-outline) !important;
+  border-radius: var(--bento-input) !important;
+  border: 1px solid var(--nd-outline) !important;
 }
 
 input:focus-visible,
@@ -176,15 +270,15 @@ button:focus-visible {
   outline-offset: 1px;
 }
 
-/* Skeleton Loading Bars */
+/* Skeleton Shimmer Loading Bars */
 @keyframes ndShimmer {
   0% { background-position: -200% 0; }
   100% { background-position: 200% 0; }
 }
 
 .nd-skeleton {
-  border-radius: 6px;
-  background: linear-gradient(90deg, #EFE7E1 25%, #F8F2EE 50%, #EFE7E1 75%);
+  border-radius: 8px;
+  background: linear-gradient(90deg, #EDE4DC 25%, #F8F3EF 50%, #EDE4DC 75%);
   background-size: 200% 100%;
   animation: ndShimmer 1.4s ease-in-out infinite;
 }
@@ -203,7 +297,7 @@ html.dark .nd-skeleton {
   background-color: var(--nd-primary-hover) !important;
 }
 
-/* Dark Mode Surface Overrides */
+/* Dark Mode Utility Overrides */
 html.dark .bg-white,
 html.dark .bg-slate-50,
 html.dark .bg-slate-100 {
@@ -236,7 +330,7 @@ html.dark textarea {
   border-color: var(--nd-outline) !important;
 }
 
-/* Touch Ergonomics (>= 44x44px on mobile & primary controls) */
+/* Touch Ergonomics (>= 44x44px) */
 button,
 [role="button"],
 .touch-target {

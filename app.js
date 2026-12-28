@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * FMMS ENTERPRISE - CLIENT APPLICATION CONTROLLER (app.js)
- * Facility Maintenance Management System (FMMS Enterprise v3.1.0-ENT)
+ * Facility Maintenance Management System (FMMS Enterprise v3.1.1-ENT)
  * ============================================================================
  * Bound Resources:
  * - Google Sheets (Data MA TWPP): Loaded from .env (GOOGLE_SHEET_ID)
@@ -74,9 +74,9 @@ const FMMS = (function() {
   function init() {
     try {
       const hV = document.getElementById('headerSysVersion');
-      if (hV) hV.textContent = 'v3.1.0-ENT (2026-12-29)';
+      if (hV) hV.textContent = 'v3.1.1-ENT (2026-12-29)';
       const lV = document.getElementById('landingBuildVer');
-      if (lV) lV.textContent = 'v3.1.0-ENT (2026-12-29)';
+      if (lV) lV.textContent = 'v3.1.1-ENT (2026-12-29)';
     } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try {
       // Clear legacy permanent deletion blocklist so live Google Sheet records are never suppressed
@@ -3800,7 +3800,7 @@ const FMMS = (function() {
       }).join('');
     }
 
-    // FMMS Engineering Performance Scorecard (v3.1.0-ENT)
+    // FMMS Engineering Performance Scorecard (v3.1.1-ENT)
     const totalCount = tasks.length;
     const pmCount = tasks.filter(function(t) { return t.Type === 'PM'; }).length;
     const pmRatio = totalCount > 0 ? Math.round((pmCount / totalCount) * 100) : 65;
@@ -4341,7 +4341,7 @@ const FMMS = (function() {
       docId: 'CFG-TWPP-SYSTEM',
       docType: 'การตั้งค่าระบบและ URL การเชื่อมต่อ',
       actionTitle: 'บันทึกการตั้งค่าระบบส่วนกลาง & สร้าง QR Code ใหม่',
-      version: 'v3.1.0-ENT (Enterprise Config Updated)',
+      version: 'v3.1.1-ENT (Enterprise Config Updated)',
       details: 'อัปเดต Google Spreadsheet ID (' + state.config.spreadsheetId + ') และ Google Drive ID (' + state.config.driveFolderId + ') เรียบร้อยแล้ว พร้อมยืนยันข้อมูลทุกเครื่อง'
     });
     showToast('บันทึกการตั้งค่าระบบและสร้าง QR Code สำเร็จ', 'อัปเดต ID ของ Google Sheets และ Drive เรียบร้อย', 'success');
@@ -4833,7 +4833,7 @@ const FMMS = (function() {
       docId: 'GSHEET-FULL-SYNC',
       docType: 'ฐานข้อมูลระบบวิศวกรรมอาคาร FMMS (8 Tabs)',
       actionTitle: 'ส่งออกและยืนยันข้อมูลขึ้น Google Sheet Cloud สำเร็จ',
-      version: 'v3.1.0-ENT (Multi-Tab Master Database)',
+      version: 'v3.1.1-ENT (Multi-Tab Master Database)',
       details: 'ฐานข้อมูลทั้งหมด 8 แท็บ (Users, Tasks, Memos, Schedules, Costs, Vendors, Audits, Config) ถูกส่งไปยัง Google Sheet Data MA TWPP และได้รับการยืนยันข้อมูลทุกเครื่องเรียบร้อยแล้ว'
     });
   }
@@ -7347,7 +7347,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * LINE MESSAGING API ALERT ENGINE (v3.1.0-ENT)
+   * LINE MESSAGING API ALERT ENGINE (v3.1.1-ENT)
    * ==========================================================================
    */
   async function testLineAlert() {
@@ -7390,7 +7390,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.0-ENT)
+   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.1-ENT)
    * ==========================================================================
    */
   function showUserTaskWelcomePopup(user) {

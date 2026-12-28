@@ -3,7 +3,7 @@
 - **App Name:** Facility Maintenance Management System (FMMS Enterprise)
 - **Entity ID:** `ENT-TWP`
 - **Profile:** Profile A — Zero-Build WebApp (HTML5 + Vanilla ES6+ + Tailwind CDN) + Google Apps Script (GAS)
-- **Current Release:** `v3.1.0-ENT (2026-12-29)`
+- **Current Release:** `v3.1.1-ENT (2026-12-29)`
 - **Master Standard Alignment:** Antigravity WebApp Master Standard `v2.2.7`
 - **Lifecycle Stage:** `Staging` (Ready for GAS New Version Deploy & GitHub Pages Push → `Production`)
 
@@ -37,6 +37,9 @@
 ---
 
 ## [DONE]
+- **`v3.1.1-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
+  - Added accessible `44x44px` Show/Hide eye toggle buttons (`FMMS_THEME.togglePassword`) on `#loginPassword`, `#cfgLineToken`, and auto-enhanced password inputs.
+  - Upgraded `assets/theme-pastel.css` to Pastel Minimal × Bento Grid High-Contrast Flat Widgets (`24px` rounded cards, Deep Forest `#264336` hero KPI card, warm canvas `#F3ECE6`, zero heavy borders/shadows, Light & Dark mode).
 - **`v3.1.0-ENT (2026-12-29)` — Master Standard v2.2.7 Upgrade (3-Step Security Shield, Dual User Manual & UI Visual Craft):**
   - **Group 1 (`[SEC-API-SHIELD]` & `[SEC-ALERT-RECOVER]`):** Created modular `SecurityShield.gs` (`<= 340` lines) + wired `Code.gs` with HMAC-SHA256 signed tokens (`issueSignedSessionToken`/`verifySessionToken`), server-side RBAC on every `doPost`, per-user rate limit (`30 req/min`), Sheet & CSV formula-injection sanitizer, strict upload MIME/extension/size allowlist (`<= 10 MB`, blocks `.html/.svg/.js/.exe`), Zero Stack Trace leak, `Security_Audit_Log` + throttled Admin alerts, `nightlySecurityWatchdog()`, `SYSTEM_LOCKDOWN` kill-switch (`activateEmergencyLockdown`), and `nightlyBackupSheets()` (`99_System_Backups`). Added XSS escaping in `showUserTaskWelcomePopup` and 30-min Idle Auto-Logout (`assets/security-hygiene.js`).
   - **Group 2 (`[USER-MANUAL-REQUIRED]`):** Created full 7-part Thai `USER_MANUAL.md` at project root + In-App Help Modal (`❓ คู่มือการใช้งาน` + A4 print) in `assets/user-manual.js` written in clear human Thai (`humanizer`).

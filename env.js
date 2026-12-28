@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * FMMS ENTERPRISE - CLIENT ENVIRONMENT RUNTIME LOADER (v3.1.0-ENT)
+ * FMMS ENTERPRISE - CLIENT ENVIRONMENT RUNTIME LOADER (v3.1.1-ENT)
  * ============================================================================
  * Zero-Secret Policy: Never hardcode Sheet IDs, Drive Folder IDs, API keys,
  * or Passcodes in client JS. Cloud resource metadata is fetched via pingHealth.
@@ -16,7 +16,7 @@
     ENTITY_ID: 'ENT-TWP',
     ORG_NAME: 'ฝ่ายบริหารงานวิศวกรรมและซ่อมบำรุงอาคาร (Data MA TWPP)',
     SYSTEM_NAME: 'FMMS - Data MA TWPP',
-    SYSTEM_VERSION: 'v3.1.0-ENT',
+    SYSTEM_VERSION: 'v3.1.1-ENT',
     RELEASE_DATE: '2026-12-29',
     IS_DEV: isDevHost
   };

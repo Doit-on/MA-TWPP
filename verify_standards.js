@@ -103,14 +103,14 @@ const a4Js = fs.readFileSync(path.join(ASSETS_DIR, 'a4-templates.js'), 'utf8');
   ? pass('A4 templates: pure Semantic <table> + single Sarabun + fonts.ready') : fail('A4 template violation');
 /viewport-fit=cover/.test(html) && /fmmsSyncStatusPill/.test(html) && /fmmsThemeToggleBtn/.test(html)
   ? pass('Cross-OS viewport-fit=cover, Sync Pill & Dark Mode toggle present') : fail('Missing UI chrome controls');
-/\.nd-skeleton/.test(themeCss) && /animation:\s*none\s*!important/.test(themeCss)
+/\.nd-skeleton/.test(themeCss) && /\.bento-grid/.test(themeCss) && /btnToggleLoginPassword/.test(html) && /animation:\s*none\s*!important/.test(themeCss)
   ? pass('Visual Craft: Skeleton loading + Functional Motion Only + 1px clean tables') : fail('Missing Visual Craft CSS');
 
 const expectedVer = verJson.appVersion;
 const expectedVerBare = expectedVer.replace(/^v/, '');
 const expectedDate = verJson.updatedAt;
 const verSynced =
-  gas.includes(`VERSION: '${expectedVerBare}'`) &&
+  gas.includes(`VERSION: '${verJson.gasMinVersion || expectedVerBare}'`) &&
   gas.includes(`RELEASE_DATE: '${expectedDate}'`) &&
   html.includes(`${expectedVer} (${expectedDate})`) &&
   html.includes(`app.js?v=${expectedVerBare}`) &&
