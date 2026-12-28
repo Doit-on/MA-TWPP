@@ -7,7 +7,7 @@
 (function(globalScope) {
   'use strict';
 
-  const VER = (globalScope.FMMS_CONFIG && globalScope.FMMS_CONFIG.VERSION_DISPLAY) || 'v3.1.4-ENT (2026-12-29)';
+  const VER = (globalScope.FMMS_CONFIG && globalScope.FMMS_CONFIG.VERSION_DISPLAY) || 'v3.1.5-ENT (2026-12-29)';
 
   const SECTIONS = [
     {
@@ -107,7 +107,7 @@
       html: [
         '<div class="p-3 rounded-lg border mb-3 font-mono-code text-xs" style="background:var(--nd-sage,#D7F8E6);color:#193629;border-color:#9EDAB9;">เวอร์ชันปัจจุบัน: <strong>' + VER + '</strong> • หน่วยงาน: ENT-TWP</div>',
         '<ul class="list-disc pl-5 space-y-1.5 text-sm">',
-        '  <li><strong>v3.1.4-ENT (2026-12-29):</strong> ปรับโฉม UI สไตล์ Pastel Minimal × Bento Grid การ์ดเรียบคมคอนทราสต์สูง และเพิ่มปุ่ม 👁️ แสดง/ซ่อนรหัสผ่าน</li>' +
+        '  <li><strong>v3.1.5-ENT (2026-12-29):</strong> ปรับโฉม UI สไตล์ Pastel Minimal × Bento Grid การ์ดเรียบคมคอนทราสต์สูง และเพิ่มปุ่ม 👁️ แสดง/ซ่อนรหัสผ่าน</li>' +
         '  <li><strong>v3.1.0-ENT (2026-12-29):</strong> เพิ่มปุ่มคู่มือการใช้งานในแอปพร้อมพิมพ์ A4, ยกระดับความปลอดภัยยืนยันตัวตนด้วยลายเซ็นดิจิทัล, ระบบออกจากระบบอัตโนมัติเมื่อไม่ใช้งาน 30 นาที และปรับปรุงความสบายตาของตารางและสถานะโหลดข้อมูล</li>',
         '  <li><strong>v3.0.0-ENT (2026-12-24):</strong> ปรับโฉมธีม Pastel Minimal + โหมดมืด, เพิ่มนโยบาย PDPA, แถบสถานะซิงค์และคิวออฟไลน์, ปรับเอกสาร A4 เป็นตารางมาตรฐาน Sarabun ล้วน และเก็บประวัติการลบแบบ Soft-Delete</li>',
         '  <li><strong>v2.9.4-ENT (2026-11-14):</strong> เพิ่มหน้าต่างต้อนรับสรุปงานค้างรายบุคคลและแจ้งเตือนผ่าน LINE Messaging API</li>',

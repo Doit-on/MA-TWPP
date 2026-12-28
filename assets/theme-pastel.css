@@ -375,7 +375,225 @@ table button {
   #fmmsVersionRefreshBanner,
   #fmmsPdpaModal,
   #fmmsSyncReminderModal,
-  #fmmsUserManualModal {
+  #fmmsUserManualModal,
+  #fmmsThaiDateOverlay {
     display: none !important;
   }
+}
+
+/* ============================================================================
+ * THAI BUDDHIST-YEAR PASTEL BENTO DATE PICKER (Desktop Popover + Mobile Sheet)
+ * ============================================================================ */
+.tdp-native-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.tdp-trigger-btn {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--nd-card);
+  color: var(--nd-text);
+  border: 1px solid var(--nd-outline);
+  border-radius: var(--bento-input);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+}
+
+.tdp-trigger-btn:hover {
+  border-color: var(--nd-primary);
+  background: var(--nd-sidebar);
+}
+
+.tdp-icon {
+  color: var(--nd-primary);
+  display: inline-flex;
+  align-items: center;
+}
+
+html.dark .tdp-icon {
+  color: #8FE0B5;
+}
+
+.tdp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(15, 23, 20, 0.55);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.tdp-sheet {
+  width: 100%;
+  max-width: 360px;
+  background: var(--nd-card);
+  color: var(--nd-text);
+  border-radius: 24px;
+  padding: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+}
+
+@media (max-width: 640px) {
+  .tdp-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .tdp-sheet {
+    max-width: 100%;
+    border-radius: 24px 24px 0 0;
+    padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.tdp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tdp-month-year {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+}
+
+.tdp-month-year select {
+  flex: 1;
+  min-height: 40px;
+  padding: 4px 8px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  background: var(--nd-sidebar);
+  color: var(--nd-text);
+  border-radius: 12px !important;
+}
+
+.tdp-nav-btn {
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--nd-sidebar);
+  color: var(--nd-text);
+  font-size: 1.25rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tdp-nav-btn:hover {
+  background: var(--nd-sage);
+  color: #193629;
+}
+
+.tdp-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.tdp-pill {
+  min-height: 36px;
+  padding: 4px 12px;
+  border-radius: 9999px;
+  border: none;
+  background: var(--nd-sidebar);
+  color: var(--nd-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tdp-pill:hover {
+  background: var(--nd-sage);
+  color: #193629;
+}
+
+.tdp-weekdays,
+.tdp-days-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  text-align: center;
+}
+
+.tdp-weekdays {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--nd-muted);
+  margin-bottom: 6px;
+}
+
+.tdp-day {
+  min-height: 42px;
+  min-width: 38px;
+  border-radius: 12px;
+  border: none;
+  background: transparent;
+  color: var(--nd-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.tdp-day:hover {
+  background: var(--nd-sidebar);
+}
+
+.tdp-day.is-today {
+  background: var(--nd-sage);
+  color: #193629;
+  font-weight: 700;
+}
+
+.tdp-day.is-selected {
+  background: var(--nd-primary) !important;
+  color: #FFFFFF !important;
+  font-weight: 700;
+}
+
+.tdp-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--nd-outline);
+}
+
+.tdp-footer-btn {
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  border: 1px solid var(--nd-outline);
+  background: var(--nd-card);
+  color: var(--nd-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tdp-footer-primary {
+  background: var(--nd-primary);
+  color: #FFFFFF;
+  border: none;
 }
