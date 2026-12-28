@@ -46,7 +46,7 @@ const CONFIG = {
   })(),
   SYSTEM_NAME: 'FMMS - Data MA TWPP',
   ENTITY_ID: 'ENT-TWP',
-  VERSION: '3.1.3-ENT',
+  VERSION: '3.1.4-ENT',
   RELEASE_DATE: '2026-12-29',
   TIMEZONE: 'Asia/Bangkok',
   SHEETS: {
@@ -388,18 +388,8 @@ function ensureDatabaseReady() {
 
   const now = formatISO(new Date());
 
-  // Seed default users if empty
-  const userSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
-  if (userSheet && userSheet.getLastRow() <= 1) {
-    const seedUsers = [
-      ['USR-2026-0001', 'admin', hashPassword('admin123'), 'คุณนิพนธ์ (System Admin & Executive)', 3, 'บริหารจัดการอาคาร / วิศวกรรม', '081-000-0001', 'Active', now, 'SYSTEM_INIT', now, 'SYSTEM_INIT', now],
-      ['USR-2026-0002', 'supervisor', hashPassword('sup123'), 'วิศวกร พรเทพ ใจดี (Supervisor)', 2, 'วิศวกรรมซ่อมบำรุง (MEP)', '081-000-0002', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now],
-      ['USR-2026-0003', 'tech01', hashPassword('tech123'), 'นายช่าง สมชาย สายลุย (Contractor)', 1, 'ทีมซ่อมบำรุงภาคสนาม A', '081-000-0003', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now],
-      ['USR-2026-0006', 'exec1', hashPassword('exec123'), 'ดร.สมเกียรติ มั่นคง (ผู้บริหารระดับสูง)', 3, 'ฝ่ายบริหารจัดการอาคาร', '081-000-0006', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now],
-      ['USR-2026-0007', 'account', hashPassword('acc123'), 'น.ส.พิมพ์ใจ สมบูรณ์ทรัพย์ (ฝ่ายบัญชีและการเงิน)', 2.5, 'การเงินและบัญชี', '081-000-0007', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now]
-    ];
-    userSheet.getRange(2, 1, seedUsers.length, seedUsers[0].length).setValues(seedUsers);
-  }
+  // Ensure all 5 standard role accounts exist (additive only — never overwrites existing rows)
+  ensureStandardRoleUsers(ss);
 
   // Seed default Cost_References if empty
   const costSheet = ss.getSheetByName(CONFIG.SHEETS.COST_REFS);
@@ -1232,20 +1222,32 @@ function handleLogin(payload, actor) {
     };
   }
 
-  // Normalize common role aliases server-side
-  let alias = rawUser;
-  if (rawUser === 'tech' || rawUser === 'technician' || rawUser === 'tech1') alias = 'tech01';
-  if (rawUser === 'super' || rawUser === 'super1' || rawUser === 'supervisors') alias = 'supervisor';
-  if (rawUser === 'exec' || rawUser === 'executive') alias = 'exec1';
-  if (rawUser === 'acc' || rawUser === 'finance' || rawUser === 'accounting') alias = 'account';
-  if (rawUser === 'administrator') alias = 'admin';
+  // Bidirectional alias groups so super1<->Supervisors, exec1<->EXEC, tech1<->tech01 all match!
+  const aliasGroups = [
+    ['admin', 'administrator'],
+    ['supervisor', 'supervisors', 'super1', 'super'],
+    ['exec', 'exec1', 'executive'],
+    ['tech01', 'tech1', 'tech', 'technician'],
+    ['account', 'acc', 'finance', 'accounting']
+  ];
+  let acceptedNames = [rawUser];
+  let canonicalRole = rawUser;
+  for (let g = 0; g < aliasGroups.length; g++) {
+    if (aliasGroups[g].indexOf(rawUser) !== -1) {
+      acceptedNames = aliasGroups[g];
+      canonicalRole = aliasGroups[g][0];
+      break;
+    }
+  }
 
   const ss = getSpreadsheet();
   const sheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
   const rows = sheetToObjects(sheet);
   const passHash = hashPassword(password);
   const scriptProps = PropertiesService.getScriptProperties();
-  const propPass = scriptProps.getProperty('PASSCODE_' + alias.toUpperCase()) || scriptProps.getProperty('HUB_PASSCODE') || '';
+  const propPass = scriptProps.getProperty('PASSCODE_' + canonicalRole.toUpperCase()) ||
+                   scriptProps.getProperty('PASSCODE_' + rawUser.toUpperCase()) ||
+                   scriptProps.getProperty('HUB_PASSCODE') || '';
 
   let matchedUser = null;
   let rowIndex = -1;
@@ -1254,7 +1256,7 @@ function handleLogin(payload, actor) {
     if (isRowSoftDeleted(rows[i])) continue;
     const uname = String(rows[i].Username || '').trim().toLowerCase();
     const uid = String(rows[i].UserID || '').trim().toLowerCase();
-    if (uname === rawUser || uname === alias || uid === rawUser) {
+    if (acceptedNames.indexOf(uname) !== -1 || uid === rawUser) {
       const validHash = rows[i].PasswordHash === passHash || rows[i].PasswordHash === password;
       const validProp = propPass && password === propPass;
       if (validHash || validProp) {
@@ -1287,6 +1289,7 @@ function handleLogin(payload, actor) {
   }
 
   cache.remove(failKey);
+  acceptedNames.forEach(function(n) { try { cache.remove('AUTH_FAIL_' + n); } catch (e) { Logger.log(e); } });
   const now = formatISO(new Date());
   sheet.getRange(rowIndex, 13, 1, 1).setValues([[now]]);
 
@@ -2358,9 +2361,42 @@ function handleLogout(payload, actor) {
  */
 function resetAuthLockout(username) {
   const cache = CacheService.getScriptCache();
-  const targets = username ? [String(username).trim().toLowerCase()] : ['admin', 'supervisor', 'super1', 'tech01', 'tech1', 'account', 'exec1'];
+  const targets = username ? [String(username).trim().toLowerCase()] : ['admin', 'supervisor', 'supervisors', 'super1', 'tech01', 'tech1', 'account', 'acc', 'exec', 'exec1'];
   targets.forEach(function(u) { cache.remove('AUTH_FAIL_' + u); });
   return { ok: true, cleared: targets, message: 'ปลดล็อกบัญชีเรียบร้อยแล้ว' };
+}
+
+/**
+ * Additive idempotent helper: ensures all 5 standard roles exist in Users sheet
+ * without overwriting or duplicating existing rows. Runnable from GAS Editor!
+ */
+function ensureStandardRoleUsers(ssParam) {
+  const ss = ssParam || getSpreadsheet();
+  const userSheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
+  if (!userSheet) return { ok: false, message: 'Users sheet not found' };
+
+  const existing = sheetToObjects(userSheet).filter(function(r) { return !isRowSoftDeleted(r); });
+  const existingNames = existing.map(function(r) { return String(r.Username || '').trim().toLowerCase(); });
+  const now = formatISO(new Date());
+
+  const requiredRoles = [
+    { aliases: ['admin', 'administrator'], row: ['USR-2026-0001', 'admin', hashPassword('admin123'), 'คุณนิพนธ์ (System Admin & Executive)', 3, 'บริหารจัดการอาคาร / วิศวกรรม', '081-000-0001', 'Active', now, 'SYSTEM_INIT', now, 'SYSTEM_INIT', now] },
+    { aliases: ['supervisor', 'supervisors', 'super1'], row: ['USR-2026-0002', 'supervisor', hashPassword('sup123'), 'วิศวกร พรเทพ ใจดี (Supervisor)', 2, 'วิศวกรรมซ่อมบำรุง (MEP)', '081-000-0002', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now] },
+    { aliases: ['tech01', 'tech1', 'tech'], row: ['USR-2026-0006', 'tech01', hashPassword('tech123'), 'นายช่าง สมชาย สายลุย (Contractor)', 1, 'ทีมซ่อมบำรุงภาคสนาม A', '081-000-0003', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now] },
+    { aliases: ['exec', 'exec1', 'executive'], row: ['USR-2026-0007', 'exec1', hashPassword('exec123'), 'ดร.สมเกียรติ มั่นคง (ผู้บริหารระดับสูง)', 3, 'ฝ่ายบริหารจัดการอาคาร', '081-000-0006', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now] },
+    { aliases: ['account', 'acc', 'finance'], row: ['USR-2026-0008', 'account', hashPassword('acc123'), 'น.ส.พิมพ์ใจ สมบูรณ์ทรัพย์ (ฝ่ายบัญชีและการเงิน)', 2.5, 'การเงินและบัญชี', '081-000-0007', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now] }
+  ];
+
+  const added = [];
+  requiredRoles.forEach(function(spec) {
+    const hasAny = spec.aliases.some(function(a) { return existingNames.indexOf(a) !== -1; });
+    if (!hasAny) {
+      userSheet.appendRow(sanitizeRowValues(spec.row));
+      added.push(spec.row[1]);
+    }
+  });
+  resetAuthLockout();
+  return { ok: true, added: added, message: added.length > 0 ? ('เพิ่มบัญชีมาตรฐานที่ขาดหายแล้ว: ' + added.join(', ')) : 'มีบัญชีครบทุกบทบาทแล้ว และปลดล็อก Lockout เรียบร้อย' };
 }
 
 function handleResetAuthLockout(payload, actor) {

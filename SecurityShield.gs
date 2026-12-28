@@ -50,7 +50,7 @@ function issueSignedSessionToken(user) {
     iat: nowSec,
     exp: nowSec + SEC_CONFIG.TOKEN_TTL_SEC
   };
-  const payloadB64 = Utilities.base64EncodeWebSafe(JSON.stringify(payloadObj));
+  const payloadB64 = Utilities.base64EncodeWebSafe(JSON.stringify(payloadObj), Utilities.Charset.UTF_8);
   const sig = signHmacBase64(payloadB64, getSessionSecret());
   const token = payloadB64 + '.' + sig;
 
