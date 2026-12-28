@@ -3,7 +3,7 @@
 - **App Name:** Facility Maintenance Management System (FMMS Enterprise)
 - **Entity ID:** `ENT-TWP`
 - **Profile:** Profile A — Zero-Build WebApp (HTML5 + Vanilla ES6+ + Tailwind CDN) + Google Apps Script (GAS)
-- **Current Release:** `v3.1.2-ENT (2026-12-29)`
+- **Current Release:** `v3.1.3-ENT (2026-12-29)`
 - **Master Standard Alignment:** Antigravity WebApp Master Standard `v2.2.7`
 - **Lifecycle Stage:** `Staging` (Ready for GAS New Version Deploy & GitHub Pages Push → `Production`)
 
@@ -37,7 +37,7 @@
 ---
 
 ## [DONE]
-- **`v3.1.2-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
+- **`v3.1.3-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
   - Added accessible `44x44px` Show/Hide eye toggle buttons (`FMMS_THEME.togglePassword`) on `#loginPassword`, `#cfgLineToken`, and auto-enhanced password inputs.
   - Upgraded `assets/theme-pastel.css` to Pastel Minimal × Bento Grid High-Contrast Flat Widgets (`24px` rounded cards, Deep Forest `#264336` hero KPI card, warm canvas `#F3ECE6`, zero heavy borders/shadows, Light & Dark mode).
 - **`v3.1.0-ENT (2026-12-29)` — Master Standard v2.2.7 Upgrade (3-Step Security Shield, Dual User Manual & UI Visual Craft):**

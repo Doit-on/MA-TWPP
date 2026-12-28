@@ -46,7 +46,7 @@ const CONFIG = {
   })(),
   SYSTEM_NAME: 'FMMS - Data MA TWPP',
   ENTITY_ID: 'ENT-TWP',
-  VERSION: '3.1.0-ENT',
+  VERSION: '3.1.3-ENT',
   RELEASE_DATE: '2026-12-29',
   TIMEZONE: 'Asia/Bangkok',
   SHEETS: {
@@ -679,18 +679,20 @@ function handleCreateTask(payload, actor) {
 
     sheet.appendRow(sanitizeRowValues(newRow));
 
-    // Also auto-append linked Memo to MEMOS sheet so Supervisor and Executive see it immediately
+    // Also auto-append linked Memo to MEMOS sheet matching exact 20-col SCHEMAS.Approval_Memos
     const memo = payload.memoData || taskData.memoData;
     if (memo) {
       const memoSheet = ss.getSheetByName(CONFIG.SHEETS.MEMOS);
       if (memoSheet) {
-        memoSheet.appendRow([
+        memoSheet.appendRow(sanitizeRowValues([
           memo.MemoID || ('MEMO-2026-' + newTaskId.split('-').pop()),
+          initialVersion,
           newTaskId,
           memo.DocReference || ('ทวพ./ซบร./2569/' + newTaskId.split('-').pop()),
           memo.Subject || ('ขออนุมัติงบประมาณ: ' + (taskData.Title || '-')),
           Number(memo.EstimatedBudget || taskData.EstCost || 0),
           memo.ReasonRationale || taskData.Description || '-',
+          '[]',
           memo.VendorName || 'ผู้รับเหมาตามทะเบียนมาตรฐาน',
           memo.VendorQuotationURL || ('QT-' + newTaskId),
           memo.SupervisorRemark || 'รอการตรวจสอบและอนุมัติซ่อม',
@@ -700,8 +702,10 @@ function handleCreateTask(payload, actor) {
           '-',
           '-',
           'Pending Approval',
-          '-'
-        ]);
+          '-',
+          now,
+          operatorStamp
+        ]));
       }
     }
 
@@ -1364,9 +1368,13 @@ function handleAdminManageUser(payload, actor) {
       }
       throw new Error('ไม่พบข้อมูลผู้ใช้ ' + (targetUserId || targetUsername) + ' ในระบบ Google Sheets');
     } else {
-      const targetUserId = userData.UserID;
+      const targetUserId = String(userData.UserID || '').trim();
+      const targetOrigUsername = String(userData.OriginalUsername || userData.Username || '').trim().toLowerCase();
       for (let i = 0; i < rows.length; i++) {
-        if (rows[i].UserID === targetUserId) {
+        if (isRowSoftDeleted(rows[i])) continue;
+        const matchId = targetUserId && String(rows[i].UserID || '').trim() === targetUserId;
+        const matchName = !targetUserId && targetOrigUsername && String(rows[i].Username || '').trim().toLowerCase() === targetOrigUsername;
+        if (matchId || matchName) {
           const beforeUser = rows[i];
           const updatedPassHash = userData.Password ? hashPassword(userData.Password) : beforeUser.PasswordHash;
           const updatedRow = [
@@ -1376,8 +1384,9 @@ function handleAdminManageUser(payload, actor) {
             userData.Status || beforeUser.Status, beforeUser.CreatedAt, beforeUser.CreatedBy,
             now, operatorStamp, beforeUser.LastLoginAt || '-'
           ];
-          sheet.getRange(i + 2, 1, 1, updatedRow.length).setValues([updatedRow]);
-          return { ok: true, userId: targetUserId, recordedBy: operatorStamp, recordedAt: now };
+          sheet.getRange(i + 2, 1, 1, updatedRow.length).setValues([sanitizeRowValues(updatedRow)]);
+          writeSecurityAuditLog('ROLE_CHANGE', actor, 'adminManageUser', 'UPDATE', 'Updated user ' + beforeUser.UserID + ' role=' + updatedRow[4] + ' status=' + updatedRow[7]);
+          return { ok: true, userId: beforeUser.UserID, recordedBy: operatorStamp, recordedAt: now };
         }
       }
       throw new Error('ไม่พบรหัสผู้ใช้ ' + targetUserId);
@@ -1389,10 +1398,10 @@ function handleAdminManageUser(payload, actor) {
 
 function handleExecutiveApprove(payload, actor) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
+  if (!lock.tryLock(10000)) throw new Error('ERR_LOCK_BUSY: ระบบกำลังประมวลผลรายการอื่น กรุณาลองใหม่');
   try {
-    if (Number(actor.roleLevel) < 3) {
-      throw new Error('เฉพาะผู้บริหาร (ระดับ 3) เท่านั้นที่สามารถอนุมัติได้');
+    if (Number(actor.roleLevel) < 2) {
+      throw new Error('เฉพาะวิศวกรผู้ควบคุมงาน (ระดับ 2) หรือผู้บริหาร (ระดับ 3) เท่านั้นที่อนุมัติหรือปิดงานได้');
     }
 
     const ss = getSpreadsheet();
@@ -1438,12 +1447,15 @@ function handleExecutiveApprove(payload, actor) {
       }
     }
 
-    // Update Task row
+    // Update Task row (including ActualCost if provided on Close)
     if (taskSheet) {
       const tasks = sheetToObjects(taskSheet);
       for (let j = 0; j < tasks.length; j++) {
         if (tasks[j].TaskID === targetTaskId || tasks[j].TaskID === taskId) {
           taskSheet.getRange(j + 2, 12, 1, 1).setValues([[newTaskStatus]]);
+          if (payload.actualCost !== undefined && Number(payload.actualCost) >= 0) {
+            taskSheet.getRange(j + 2, 18, 1, 1).setValues([[Number(payload.actualCost)]]);
+          }
           taskSheet.getRange(j + 2, 23, 1, 2).setValues([[now, operatorStamp]]);
           break;
         }

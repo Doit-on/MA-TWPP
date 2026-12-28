@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * FMMS ENTERPRISE - CLIENT APPLICATION CONTROLLER (app.js)
- * Facility Maintenance Management System (FMMS Enterprise v3.1.2-ENT)
+ * Facility Maintenance Management System (FMMS Enterprise v3.1.3-ENT)
  * ============================================================================
  * Bound Resources:
  * - Google Sheets (Data MA TWPP): Loaded from .env (GOOGLE_SHEET_ID)
@@ -74,9 +74,9 @@ const FMMS = (function() {
   function init() {
     try {
       const hV = document.getElementById('headerSysVersion');
-      if (hV) hV.textContent = 'v3.1.2-ENT (2026-12-29)';
+      if (hV) hV.textContent = 'v3.1.3-ENT (2026-12-29)';
       const lV = document.getElementById('landingBuildVer');
-      if (lV) lV.textContent = 'v3.1.2-ENT (2026-12-29)';
+      if (lV) lV.textContent = 'v3.1.3-ENT (2026-12-29)';
     } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try {
       // Clear legacy permanent deletion blocklist so live Google Sheet records are never suppressed
@@ -870,7 +870,6 @@ const FMMS = (function() {
         reconcileMemoAndTaskStatuses();
         if (json.data.users && json.data.users.length > 0) {
           state.db.users = json.data.users;
-          ensureDefaultUsers();
         }
         if (json.data.schedules && json.data.schedules.length > 0) state.db.schedules = json.data.schedules;
         if (json.data.logs && json.data.logs.length > 0) state.db.logs = json.data.logs;
@@ -929,6 +928,12 @@ const FMMS = (function() {
 
       if (json && json.ok) {
         if (isMutation && window.FMMS_SYNC_GUARD) window.FMMS_SYNC_GUARD.markSyncedNow();
+      } else if (json && /^ERR_TOKEN_/.test(String(json.code || json.errorCode || ''))) {
+        state.session = null;
+        localStorage.removeItem(STORAGE_KEYS.SESSION);
+        if (window.FMMS_SECURITY) window.FMMS_SECURITY.clearAllClientSessions();
+        showToast('เซสชันหมดอายุ (กรุณาล็อกอินใหม่)', 'ระบบอัปเกรดการยืนยันตัวตนด้วยลายเซ็นดิจิทัล กรุณาลงชื่อเข้าใช้อีกครั้งเพื่อซิงค์ข้อมูลขึ้น Cloud', 'warning');
+        openLoginModal();
       } else if (isMutation && !(payloadObj && payloadObj._fromQueue) && window.FMMS_SYNC_GUARD) {
         window.FMMS_SYNC_GUARD.enqueueMutation(action, Object.assign({ requestId: reqId }, payloadObj || {}), (json && json.message) || 'เซิร์ฟเวอร์ปฏิเสธการบันทึก');
       }
@@ -1301,11 +1306,18 @@ const FMMS = (function() {
   }
 
   function restoreSessionOrShowLogin() {
-    ensureDefaultUsers();
+    if (!state.db.users || state.db.users.length === 0) ensureDefaultUsers();
     try {
       const raw = localStorage.getItem(STORAGE_KEYS.SESSION);
       if (raw) {
-        state.session = JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        // Require valid v3.1+ HMAC signed token (contains '.') so stale sessions never cause silent write failures
+        if (parsed && parsed.token && String(parsed.token).indexOf('.') !== -1) {
+          state.session = parsed;
+        } else {
+          state.session = null;
+          localStorage.removeItem(STORAGE_KEYS.SESSION);
+        }
       }
     } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
@@ -3379,12 +3391,14 @@ const FMMS = (function() {
       'SUCCESS'
     );
 
-    // Sync to GAS Backend
+    // Sync to GAS Backend and verify real persistence (never fake success if Cloud rejected!)
+    let cloudRes = null;
     try {
-      await postToGasBackend('executiveApprove', {
+      cloudRes = await postToGasBackend('executiveApprove', {
         taskId: task.TaskID,
         memoId: '',
         decision: 'Closed',
+        actualCost: actualCost,
         comment: 'ตรวจรับมอบงานและลงนามปิดงานสมบูรณ์ 100% (ActualCost: ฿' + actualCost + ')'
       });
     } catch (err) {
@@ -3394,9 +3408,18 @@ const FMMS = (function() {
     persistDatabase();
     renderAllViews();
 
+    if (!cloudRes || !cloudRes.ok) {
+      showToast(
+        'ยังบันทึกปิดงานขึ้น Cloud ไม่สำเร็จ',
+        (cloudRes && cloudRes.message) || 'กรุณาตรวจสอบการเชื่อมต่อหรือกดซิงค์ข้อมูลอีกครั้ง',
+        'error'
+      );
+      return;
+    }
+
     showToast(
       'ตรวจรับและปิดงานสำเร็จ 100%',
-      'ใบงาน ' + taskId + ' ผ่านการตรวจรับและปิดงานสมบูรณ์แล้ว พร้อมออกรายงาน A4 ได้ทันที',
+      'ใบงาน ' + taskId + ' ผ่านการตรวจรับและปิดงานสมบูรณ์บน Google Sheets แล้ว',
       'success'
     );
 
@@ -3800,7 +3823,7 @@ const FMMS = (function() {
       }).join('');
     }
 
-    // FMMS Engineering Performance Scorecard (v3.1.2-ENT)
+    // FMMS Engineering Performance Scorecard (v3.1.3-ENT)
     const totalCount = tasks.length;
     const pmCount = tasks.filter(function(t) { return t.Type === 'PM'; }).length;
     const pmRatio = totalCount > 0 ? Math.round((pmCount / totalCount) * 100) : 65;
@@ -4061,21 +4084,12 @@ const FMMS = (function() {
 
   async function handleDeleteCurrentUserFromForm() {
     const editId = String(getVal('usrEditId') || '').trim();
+    const uname = String(getVal('usrUsername') || '').trim();
     if (!editId) {
-      showToast('ยังไม่ได้เลือกผู้ใช้', 'กรุณาคลิกแก้ไขผู้ใช้จากตารางก่อนลบ', 'warning');
+      showToast('ยังไม่ได้เลือกผู้ใช้', 'กรุณาคลิกแก้ไขสิทธิ์ผู้ใช้จากตารางก่อนลบ', 'warning');
       return;
     }
-    if (typeof deleteAdminUser === 'function') {
-      await deleteAdminUser(editId);
-      return;
-    }
-    if (!confirm('ยืนยันการระงับ/ลบผู้ใช้ ' + editId + ' (Soft-Delete)?')) return;
-    await postToGasBackend('adminManageUser', { mode: 'delete', userId: editId });
-    state.db.users = (state.db.users || []).filter(function(u) { return u.UserID !== editId; });
-    persistDatabase();
-    resetAdminUserForm();
-    renderAdminUsersTable();
-    showToast('ลบบัญชีผู้ใช้เรียบร้อย', 'บันทึก Soft-Delete สำหรับ ' + editId + ' แล้ว', 'success');
+    await deleteAdminUser(editId, uname);
   }
 
   function openMemoPrintModal(memoId) {
@@ -4179,10 +4193,15 @@ const FMMS = (function() {
           'SUCCESS'
         );
 
-        await postToGasBackend('adminManageUser', {
+        const saveRes = await postToGasBackend('adminManageUser', {
           mode: 'update',
           userData: { UserID: editId, Username: username, Password: password, FullName: fullName, RoleLevel: roleLevel, Status: status, Department: dept, Phone: phone }
         });
+
+        if (!saveRes || !saveRes.ok) {
+          showToast('บันทึกสิทธิ์ขึ้น Cloud ไม่สำเร็จ', (saveRes && saveRes.message) || 'กรุณาลงชื่อเข้าใช้ใหม่แล้วลองอีกครั้ง', 'error');
+          return;
+        }
 
         persistDatabase();
         resetAdminUserForm();
@@ -4232,18 +4251,85 @@ const FMMS = (function() {
     showToast('สร้างบัญชีผู้ใช้ ' + newUserId + ' สำเร็จ', 'บันทึกชื่อผู้ดำเนินการ (' + operatorStamp + ') และเวลาเรียบร้อยแล้ว', 'success');
   }
 
-  function editAdminUser(userId) {
-    const u = state.db.users.find(function(item) { return item.UserID === userId; });
-    if (!u) return;
+  function editAdminUser(userId, username) {
+    const u = (state.db.users || []).find(function(item) {
+      if (username) {
+        return String(item.UserID) === String(userId) && String(item.Username || '').toLowerCase() === String(username).toLowerCase();
+      }
+      return String(item.UserID) === String(userId);
+    }) || (state.db.users || []).find(function(item) { return String(item.UserID) === String(userId); });
+
+    if (!u) {
+      showToast('ไม่พบข้อมูลผู้ใช้งาน', 'กรุณากดซิงค์ Cloud แล้วลองใหม่อีกครั้ง', 'warning');
+      return;
+    }
+
     setVal('usrEditId', u.UserID);
-    setText('adminUserFormTitle', 'แก้ไขผู้ใช้งาน: ' + u.UserID);
-    setVal('usrUsername', u.Username);
+    setText('adminUserFormTitle', '✏️ แก้ไขผู้ใช้งาน: ' + u.UserID + ' (@' + u.Username + ')');
+    setVal('usrUsername', u.Username || '');
     setVal('usrPassword', '');
-    setVal('usrFullName', u.FullName);
+    setVal('usrFullName', u.FullName || '');
     setVal('usrRoleLevel', String(u.RoleLevel));
-    setVal('usrStatus', u.Status);
+    setVal('usrStatus', u.Status || 'Active');
     setVal('usrDept', u.Department || '');
     setVal('usrPhone', u.Phone || '');
+
+    const delBtn = document.getElementById('btnAdminDeleteUser');
+    if (delBtn) {
+      const isSuperAdmin = String(u.UserID) === 'USR-2026-0001' || String(u.Username || '').toLowerCase() === 'admin';
+      if (isSuperAdmin) {
+        delBtn.classList.add('hidden');
+      } else {
+        delBtn.classList.remove('hidden');
+      }
+    }
+
+    const formEl = document.getElementById('adminUserForm');
+    if (formEl && formEl.scrollIntoView) {
+      formEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const nameInput = document.getElementById('usrFullName');
+    if (nameInput) nameInput.focus();
+    showToast('โหลดข้อมูลเพื่อแก้ไขแล้ว', 'กำลังแก้ไขสิทธิ์ของ ' + u.FullName + ' (' + u.UserID + ')', 'info');
+  }
+
+  async function deleteAdminUser(userId, username) {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 3) {
+      showToast('จำกัดสิทธิ์เฉพาะ Admin (ระดับ 3)', 'เฉพาะผู้ดูแลระบบเท่านั้นที่ลบบัญชีผู้ใช้ได้', 'error');
+      return;
+    }
+    const uid = String(userId || '').trim();
+    const uname = String(username || '').trim();
+    if (uid === 'USR-2026-0001' || uname.toLowerCase() === 'admin') {
+      showToast('ไม่สามารถลบผู้ดูแลระบบหลักได้', 'บัญชี Super Admin (admin) ถูกล็อกเพื่อป้องกันระบบเสียหาย', 'warning');
+      return;
+    }
+    if (!window.confirm('ยืนยันการยกเลิก / ลบบัญชีผู้ใช้ ' + (uname ? '@' + uname + ' (' + uid + ')' : uid) + ' ออกจากระบบ? (เก็บประวัติแบบ Soft-Delete)')) {
+      return;
+    }
+
+    const res = await postToGasBackend('adminManageUser', {
+      mode: 'delete',
+      userId: uid,
+      username: uname
+    });
+    if (!res || !res.ok) {
+      showToast('ลบบัญชีผู้ใช้ไม่สำเร็จ', (res && res.message) || 'กรุณาตรวจสอบการเชื่อมต่อหรือลงชื่อเข้าใช้ใหม่', 'error');
+      return;
+    }
+
+    state.db.users = (state.db.users || []).filter(function(u) {
+      if (uname) {
+        return !(String(u.UserID) === uid && String(u.Username || '').toLowerCase() === uname.toLowerCase());
+      }
+      return String(u.UserID) !== uid;
+    });
+    persistDatabase();
+    resetAdminUserForm();
+    renderAdminUsersTable();
+    renderSystemLogs();
+    showToast('ยกเลิกและลบบัญชีผู้ใช้สำเร็จ', 'ลบบัญชี ' + (uname || uid) + ' ออกจากระบบเรียบร้อยแล้ว (Soft-Delete)', 'success');
   }
 
   function resetAdminUserForm() {
@@ -4251,6 +4337,8 @@ const FMMS = (function() {
     if (form) form.reset();
     setVal('usrEditId', '');
     setText('adminUserFormTitle', 'เพิ่ม / แก้ไขผู้ใช้งานระบบ (โดย Admin)');
+    const delBtn = document.getElementById('btnAdminDeleteUser');
+    if (delBtn) delBtn.classList.add('hidden');
   }
 
   function renderAdminUsersTable() {
@@ -4258,15 +4346,22 @@ const FMMS = (function() {
     if (!tbody) return;
 
     tbody.innerHTML = state.db.users.map(function(u) {
-      const roleBadge = u.RoleLevel === 3
+      const rl = Number(u.RoleLevel);
+      const roleBadge = rl === 3
         ? '<span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-semibold">ระดับ 3: ผู้บริหาร/Admin</span>'
-        : u.RoleLevel === 2
-          ? '<span class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-semibold">ระดับ 2: Supervisor</span>'
-          : '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-semibold">ระดับ 1: ช่างหน้างาน</span>';
+        : rl === 2.5
+          ? '<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">ระดับ 2.5: ฝ่ายบัญชี</span>'
+          : rl === 2
+            ? '<span class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-semibold">ระดับ 2: Supervisor</span>'
+            : '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-semibold">ระดับ 1: ช่างหน้างาน</span>';
 
       const statusBadge = u.Status === 'Active'
         ? '<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono-code text-[11px]">Active</span>'
         : '<span class="px-2 py-0.5 rounded bg-red-50 text-red-700 border border-red-200 font-mono-code text-[11px]">Inactive</span>';
+
+      const isSuperAdmin = String(u.UserID) === 'USR-2026-0001' || String(u.Username || '').toLowerCase() === 'admin';
+      const safeUid = escapeHtml(u.UserID || '').replace(/'/g, "\\'");
+      const safeUname = escapeHtml(u.Username || '').replace(/'/g, "\\'");
 
       return `
         <tr class="hover:bg-slate-50">
@@ -4285,9 +4380,12 @@ const FMMS = (function() {
             <div class="text-slate-500">เวลา: ${formatThaiDateTime(u.UpdatedAt || u.CreatedAt)}</div>
           </td>
           <td class="py-3 px-3 text-right whitespace-nowrap">
-            <button type="button" onclick="FMMS.editAdminUser('${u.UserID}')" class="bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1 rounded text-xs">
-              แก้ไขสิทธิ์
-            </button>
+            <div class="inline-flex items-center gap-1.5">
+              <button type="button" onclick="FMMS.editAdminUser('${safeUid}', '${safeUname}')" class="bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer">
+                แก้ไขสิทธิ์
+              </button>
+              ${!isSuperAdmin ? `<button type="button" onclick="FMMS.deleteAdminUser('${safeUid}', '${safeUname}')" class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 px-2.5 py-1.5 rounded text-xs font-semibold cursor-pointer" title="ยกเลิกและลบบัญชีผู้ใช้นี้">ยกเลิก/ลบ</button>` : ''}
+            </div>
           </td>
         </tr>
       `;
@@ -4341,7 +4439,7 @@ const FMMS = (function() {
       docId: 'CFG-TWPP-SYSTEM',
       docType: 'การตั้งค่าระบบและ URL การเชื่อมต่อ',
       actionTitle: 'บันทึกการตั้งค่าระบบส่วนกลาง & สร้าง QR Code ใหม่',
-      version: 'v3.1.2-ENT (Enterprise Config Updated)',
+      version: 'v3.1.3-ENT (Enterprise Config Updated)',
       details: 'อัปเดต Google Spreadsheet ID (' + state.config.spreadsheetId + ') และ Google Drive ID (' + state.config.driveFolderId + ') เรียบร้อยแล้ว พร้อมยืนยันข้อมูลทุกเครื่อง'
     });
     showToast('บันทึกการตั้งค่าระบบและสร้าง QR Code สำเร็จ', 'อัปเดต ID ของ Google Sheets และ Drive เรียบร้อย', 'success');
@@ -4873,7 +4971,7 @@ const FMMS = (function() {
       docId: 'GSHEET-FULL-SYNC',
       docType: 'ฐานข้อมูลระบบวิศวกรรมอาคาร FMMS (8 Tabs)',
       actionTitle: 'ส่งออกและยืนยันข้อมูลขึ้น Google Sheet Cloud สำเร็จ',
-      version: 'v3.1.2-ENT (Multi-Tab Master Database)',
+      version: 'v3.1.3-ENT (Multi-Tab Master Database)',
       details: 'ฐานข้อมูลทั้งหมด 8 แท็บ (Users, Tasks, Memos, Schedules, Costs, Vendors, Audits, Config) ถูกส่งไปยัง Google Sheet Data MA TWPP และได้รับการยืนยันข้อมูลทุกเครื่องเรียบร้อยแล้ว'
     });
   }
@@ -7387,7 +7485,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * LINE MESSAGING API ALERT ENGINE (v3.1.2-ENT)
+   * LINE MESSAGING API ALERT ENGINE (v3.1.3-ENT)
    * ==========================================================================
    */
   async function testLineAlert() {
@@ -7430,7 +7528,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.2-ENT)
+   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.3-ENT)
    * ==========================================================================
    */
   function showUserTaskWelcomePopup(user) {
@@ -7716,6 +7814,7 @@ const FMMS = (function() {
     closeMemoPrintModal: closeMemoPrintModal,
     handleAdminSaveUser: handleAdminSaveUser,
     editAdminUser: editAdminUser,
+    deleteAdminUser: deleteAdminUser,
     resetAdminUserForm: resetAdminUserForm,
     saveSystemConfigAndRegenerateQR: saveSystemConfigAndRegenerateQR,
     copyProvisioningLink: copyProvisioningLink,
