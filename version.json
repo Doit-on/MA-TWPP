@@ -1,9 +1,9 @@
 {
   "appName": "FMMS Enterprise - Data MA TWPP",
   "entityId": "ENT-TWP",
-  "appVersion": "v3.1.5-ENT",
+  "appVersion": "v3.1.6-ENT",
   "updatedAt": "2026-12-29",
-  "gasMinVersion": "3.1.4-ENT",
+  "gasMinVersion": "3.1.6-ENT",
   "standardVersion": "Master Standard v2.2.7",
   "profile": "A: Zero-Build Vanilla ES6+ + GAS"
 }

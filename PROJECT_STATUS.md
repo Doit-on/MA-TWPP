@@ -3,14 +3,14 @@
 - **App Name:** Facility Maintenance Management System (FMMS Enterprise)
 - **Entity ID:** `ENT-TWP`
 - **Profile:** Profile A — Zero-Build WebApp (HTML5 + Vanilla ES6+ + Tailwind CDN) + Google Apps Script (GAS)
-- **Current Release:** `v3.1.5-ENT (2026-12-29)`
+- **Current Release:** `v3.1.6-ENT (2026-12-29)`
 - **Master Standard Alignment:** Antigravity WebApp Master Standard `v2.2.7`
 - **Lifecycle Stage:** `Staging` (Ready for GAS New Version Deploy & GitHub Pages Push → `Production`)
 
 ---
 
 ## [ROLLBACK PLAYBOOK] (< 2-Minute Recovery Checkpoint)
-- **Previous Stable Git Commit:** `5c76d66` (`v2.9.1-ENT`) + Local Full Backup Snapshot (`v2.9.4-ENT`) in conversation scratch `backup_v294/`
+- **Previous Stable Git Commit:** `737bafe` (`v3.1.5-ENT`) | Prior Baseline: `5c76d66` (`v2.9.1-ENT`)
 - **Previous Stable GAS Deployment URL:** `https://script.google.com/macros/s/AKfycbwfBDxHrVGtMuWjz1FkP0B8eL83jAp66E-JYFvB7EvQs_QjZnXnteLKUspE4dAEGpFM/exec`
 - **How to Rollback (< 2 min):**
   1. **GAS Backend:** Open Apps Script → **Deploy > Manage deployments > Edit (✏️) > Version:** select prior known-good version → **Deploy**.
@@ -37,7 +37,10 @@
 ---
 
 ## [DONE]
-- **`v3.1.5-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
+- **`v3.1.6-ENT (2026-12-29)` — Zero-Trust Security Hardening (GAS + Frontend Full Sync):**
+  - **Backend (`Code.gs`):** Blocked unauthenticated `GET ?action=bootstrap`, removed `bootstrap` from `publicActions` (now strictly requires HMAC-SHA256 Session Token via `doPost`), removed `spreadsheetId`/`driveFolderId` from public `doGet`/`pingHealth`, and stripped secret keys from `System_Settings` for non-Admin users.
+  - **Frontend (`index.html`, `app.js`):** Removed public "สแกน QR ตั้งค่าเครื่องใหม่" and API URL inputs from Landing Page & Login overlay (restricted strictly to Admin Role 3 post-login), blocked public `?gas=`/`?g=`/`?provision=` Phishing overrides, enforced strict `https://script.google.com/macros/s/<ID>/exec` domain whitelist, and switched `syncFromGasBackend()` to authenticated `POST bootstrap` post-login only.
+- **`v3.1.6-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
   - Added accessible `44x44px` Show/Hide eye toggle buttons (`FMMS_THEME.togglePassword`) on `#loginPassword`, `#cfgLineToken`, and auto-enhanced password inputs.
   - Upgraded `assets/theme-pastel.css` to Pastel Minimal × Bento Grid High-Contrast Flat Widgets (`24px` rounded cards, Deep Forest `#264336` hero KPI card, warm canvas `#F3ECE6`, zero heavy borders/shadows, Light & Dark mode).
 - **`v3.1.0-ENT (2026-12-29)` — Master Standard v2.2.7 Upgrade (3-Step Security Shield, Dual User Manual & UI Visual Craft):**

@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * FMMS ENTERPRISE - CLIENT APPLICATION CONTROLLER (app.js)
- * Facility Maintenance Management System (FMMS Enterprise v3.1.5-ENT)
+ * Facility Maintenance Management System (FMMS Enterprise v3.1.6-ENT)
  * ============================================================================
  * Bound Resources:
  * - Google Sheets (Data MA TWPP): Loaded from .env (GOOGLE_SHEET_ID)
@@ -74,9 +74,9 @@ const FMMS = (function() {
   function init() {
     try {
       const hV = document.getElementById('headerSysVersion');
-      if (hV) hV.textContent = 'v3.1.5-ENT (2026-12-29)';
+      if (hV) hV.textContent = 'v3.1.6-ENT (2026-12-29)';
       const lV = document.getElementById('landingBuildVer');
-      if (lV) lV.textContent = 'v3.1.5-ENT (2026-12-29)';
+      if (lV) lV.textContent = 'v3.1.6-ENT (2026-12-29)';
     } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try {
       // Clear legacy permanent deletion blocklist so live Google Sheet records are never suppressed
@@ -195,8 +195,8 @@ const FMMS = (function() {
       console.warn('Failed to load config:', e);
     }
 
-    // Auto-migrate: Ensure valid deployed gasWebAppUrl is used even if old cached config has empty URL
-    if (!state.config.gasWebAppUrl || !state.config.gasWebAppUrl.startsWith('https://script.google.com')) {
+    // Auto-migrate & Zero-Trust URL lock: only allow verified https://script.google.com/macros/s/<ID>/exec
+    if (!isValidTrustedGasUrl(state.config.gasWebAppUrl)) {
       state.config.gasWebAppUrl = DEFAULT_CONFIG.gasWebAppUrl;
       saveConfig();
     }
@@ -764,7 +764,11 @@ const FMMS = (function() {
   }
 
   async function syncFromGasBackend(showNotification) {
-    if (!state.config.gasWebAppUrl || !state.config.gasWebAppUrl.startsWith('https://script.google.com')) {
+    // [ZERO-TRUST] Never fetch business data before an authenticated HMAC session exists
+    if (!state.session || !state.session.token) {
+      return;
+    }
+    if (!state.config.gasWebAppUrl || !state.config.gasWebAppUrl.startsWith('https://script.google.com/macros/s/')) {
       if (showNotification) {
         showToast(
           'ยังไม่ได้เชื่อมต่อ Cloud',
@@ -779,14 +783,7 @@ const FMMS = (function() {
       window.FMMS_UI_STATES.renderTableSkeleton('execPendingTableBody', 6, 3);
     }
     try {
-      const url = state.config.gasWebAppUrl + (state.config.gasWebAppUrl.includes('?') ? '&' : '?') + 'action=bootstrap&t=' + Date.now();
-      const ctrl = new AbortController();
-      const tid = setTimeout(function() { ctrl.abort(); }, 30000);
-      const res = await fetch(url, { signal: ctrl.signal });
-      clearTimeout(tid);
-      const json = (window.FMMS_SYNC_GUARD && window.FMMS_SYNC_GUARD.parseGasResponseSafe)
-        ? await window.FMMS_SYNC_GUARD.parseGasResponseSafe(res)
-        : await res.json();
+      const json = await postToGasBackend('bootstrap', {});
       if (json && json.ok && json.data) {
         // 1. SMART MERGE FOR TASKS: Google Sheets is Master Truth, preserve local unsynced tasks
         if (json.data.tasks && json.data.tasks.length > 0) {
@@ -3823,7 +3820,7 @@ const FMMS = (function() {
       }).join('');
     }
 
-    // FMMS Engineering Performance Scorecard (v3.1.5-ENT)
+    // FMMS Engineering Performance Scorecard (v3.1.6-ENT)
     const totalCount = tasks.length;
     const pmCount = tasks.filter(function(t) { return t.Type === 'PM'; }).length;
     const pmRatio = totalCount > 0 ? Math.round((pmCount / totalCount) * 100) : 65;
@@ -4404,7 +4401,12 @@ const FMMS = (function() {
     const now = getIsoNow();
     const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
 
-    state.config.gasWebAppUrl = String(getVal('cfgGasUrl') || '').trim();
+    const rawGasUrl = String(getVal('cfgGasUrl') || '').trim();
+    if (rawGasUrl && !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(rawGasUrl)) {
+      showToast('URL ไม่ผ่านเกณฑ์ความปลอดภัย', 'อนุญาตเฉพาะ Google Apps Script URL ที่ขึ้นต้นด้วย https://script.google.com/macros/s/ และลงท้ายด้วย /exec เท่านั้น', 'error');
+      return;
+    }
+    state.config.gasWebAppUrl = rawGasUrl || DEFAULT_CONFIG.gasWebAppUrl;
     state.config.spreadsheetId = String(getVal('cfgSheetId') || DEFAULT_CONFIG.spreadsheetId).trim();
     state.config.driveFolderId = String(getVal('cfgDriveId') || DEFAULT_CONFIG.driveFolderId).trim();
     state.config.orgName = String(getVal('cfgOrgName') || DEFAULT_CONFIG.orgName).trim();
@@ -4439,10 +4441,18 @@ const FMMS = (function() {
       docId: 'CFG-TWPP-SYSTEM',
       docType: 'การตั้งค่าระบบและ URL การเชื่อมต่อ',
       actionTitle: 'บันทึกการตั้งค่าระบบส่วนกลาง & สร้าง QR Code ใหม่',
-      version: 'v3.1.5-ENT (Enterprise Config Updated)',
+      version: 'v3.1.6-ENT (Enterprise Config Updated)',
       details: 'อัปเดต Google Spreadsheet ID (' + state.config.spreadsheetId + ') และ Google Drive ID (' + state.config.driveFolderId + ') เรียบร้อยแล้ว พร้อมยืนยันข้อมูลทุกเครื่อง'
     });
     showToast('บันทึกการตั้งค่าระบบและสร้าง QR Code สำเร็จ', 'อัปเดต ID ของ Google Sheets และ Drive เรียบร้อย', 'success');
+  }
+
+  function isValidTrustedGasUrl(url) {
+    return /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/i.test(String(url || '').trim());
+  }
+
+  function isAdminSessionActive() {
+    return Boolean(state.session && state.session.token && Number(state.session.roleLevel) >= 3);
   }
 
   function buildProvisioningUrl() {
@@ -4450,21 +4460,11 @@ const FMMS = (function() {
     if (!baseUrl || baseUrl.startsWith('null') || window.location.protocol === 'file:') {
       baseUrl = 'https://doit-on.github.io/MA-TWPP/';
     }
+    // Zero-Trust: Never embed GAS endpoint/Sheet ID/Drive ID in public QR links
     const qs = new URLSearchParams();
-    const curGas = String(state.config.gasWebAppUrl || '').trim();
-    const defGas = String(DEFAULT_CONFIG.gasWebAppUrl || '').trim();
-
-    // Only include GAS deployment ID if different from built-in default (keeps QR ultra-compact!)
-    if (curGas && curGas !== defGas) {
-      const idMatch = curGas.match(/\/macros\/s\/([^/]+)\/exec/);
-      if (idMatch && idMatch[1]) {
-        qs.set('g', idMatch[1]);
-      } else {
-        qs.set('gas', curGas);
-      }
-    }
     if (state.config.defaultRoleUser) {
-      qs.set('u', state.config.defaultRoleUser);
+      const cleanUser = String(state.config.defaultRoleUser).replace(/[^A-Za-z0-9._-]/g, '');
+      if (cleanUser) qs.set('u', cleanUser);
     }
     const queryStr = qs.toString();
     return queryStr ? (baseUrl + '?' + queryStr) : baseUrl;
@@ -4504,56 +4504,71 @@ const FMMS = (function() {
   function checkUrlProvisioningParams() {
     try {
       const params = new URLSearchParams(window.location.search);
-      const prov = params.get('provision');
-      const shortGasId = params.get('g');
-      const fullGas = params.get('gas');
+      const hasBlockedOverride = params.has('provision') || params.has('g') || params.has('gas');
       const presetUser = params.get('u');
 
-      if (prov) {
-        applyProvisioningToken(prov);
-        window.history.replaceState({}, document.title, window.location.pathname);
-      } else if (shortGasId || fullGas || presetUser) {
-        applyProvisioningToken(window.location.href);
+      if (hasBlockedOverride) {
+        // [ZERO-TRUST ANTI-PHISHING] Block public URL attempts to hijack API endpoint
+        console.warn('[SECURITY] Blocked untrusted URL API override parameters (?gas/?g/?provision)');
+      }
+      if (presetUser) {
+        const cleanUser = String(presetUser).replace(/[^A-Za-z0-9._-]/g, '').slice(0, 40);
+        if (cleanUser) setVal('loginUsername', cleanUser);
+      }
+      if (hasBlockedOverride || presetUser) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
     } catch (e) {
-      console.warn('URL provision parse error:', e);
+      console.warn('URL param hygiene error:', e);
     }
   }
 
   function applyProvisioningToken(rawText) {
     try {
+      if (!isAdminSessionActive()) {
+        showToast('สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin)', 'เพื่อป้องกันการปลอมปลายทาง API การตั้งค่า Endpoint ทำได้เฉพาะ Admin ระดับ 3 หลังล็อกอินเท่านั้น', 'error');
+        return false;
+      }
       let token = String(rawText || '').trim();
       if (!token) return false;
 
-      // 0. Handle compact URL provisioning (?g=<deployId>&u=<user>, ?gas=..., or plain app URL)
+      // Only allow verified https://script.google.com/macros/s/<ID>/exec endpoints
+      if (isValidTrustedGasUrl(token)) {
+        state.config.gasWebAppUrl = token;
+        state.config.lastSavedBy = (state.session && state.session.fullName) || 'Admin QR';
+        state.config.lastSavedAt = getIsoNow();
+        saveConfig();
+        persistDatabase();
+        closeQrScannerModal();
+        pingConnection(true);
+        showToast('อัปเดตปลายทาง Cloud สำเร็จ!', 'เชื่อมต่อระบบคลาวด์ Data MA TWPP เรียบร้อยแล้ว', 'success');
+        return true;
+      }
+
+      // 0. Handle compact URL only if it contains a valid Google Apps Script deployment ID
       if (/^https?:\/\//i.test(token) && !token.includes('provision=')) {
         try {
           const parsedUrl = new URL(token);
           const shortG = parsedUrl.searchParams.get('g');
           const fullGas = parsedUrl.searchParams.get('gas');
-          const presetU = parsedUrl.searchParams.get('u');
-
-          if (shortG) {
-            state.config.gasWebAppUrl = 'https://script.google.com/macros/s/' + shortG + '/exec';
-          } else if (fullGas) {
-            state.config.gasWebAppUrl = fullGas;
-          } else if (token.startsWith('https://script.google.com/macros/s/')) {
-            state.config.gasWebAppUrl = token;
-          } else {
-            state.config.gasWebAppUrl = state.config.gasWebAppUrl || DEFAULT_CONFIG.gasWebAppUrl;
+          let candidateGas = '';
+          if (shortG && /^[A-Za-z0-9_-]{20,}$/.test(shortG)) {
+            candidateGas = 'https://script.google.com/macros/s/' + shortG + '/exec';
+          } else if (fullGas && isValidTrustedGasUrl(fullGas)) {
+            candidateGas = fullGas;
           }
-          if (presetU) {
-            state.config.defaultRoleUser = presetU;
-            setVal('loginUsername', presetU);
+          if (!candidateGas) {
+            showToast('URL ไม่ผ่านเกณฑ์ความปลอดภัย', 'อนุญาตเฉพาะ Google Apps Script URL ที่ถูกต้อง (script.google.com/macros/s/.../exec) เท่านั้น', 'error');
+            return false;
           }
-          state.config.lastSavedBy = 'QR Provisioning';
+          state.config.gasWebAppUrl = candidateGas;
+          state.config.lastSavedBy = (state.session && state.session.fullName) || 'Admin QR';
           state.config.lastSavedAt = getIsoNow();
           saveConfig();
           persistDatabase();
           closeQrScannerModal();
           pingConnection(true);
-          showToast('ตั้งค่าเครื่องใหม่ด้วย QR Code สำเร็จ!', 'เชื่อมต่อระบบคลาวด์ Data MA TWPP เรียบร้อยแล้ว', 'success');
+          showToast('อัปเดตปลายทาง Cloud สำเร็จ!', 'เชื่อมต่อระบบคลาวด์ Data MA TWPP เรียบร้อยแล้ว', 'success');
           return true;
         } catch (urlErr) {
           console.warn('Compact QR URL parse warning:', urlErr);
@@ -4587,6 +4602,10 @@ const FMMS = (function() {
       }
 
       if (data && (data.sid || data.did || data.gas)) {
+        if (data.gas && !isValidTrustedGasUrl(data.gas)) {
+          showToast('URL ใน QR ไม่ผ่านเกณฑ์ความปลอดภัย', 'อนุญาตเฉพาะโดเมน script.google.com/macros/s/.../exec เท่านั้น', 'error');
+          return false;
+        }
         state.config.gasWebAppUrl = data.gas || state.config.gasWebAppUrl;
         if (data.sid) state.config.spreadsheetId = data.sid;
         if (data.did) state.config.driveFolderId = data.did;
@@ -4627,6 +4646,10 @@ const FMMS = (function() {
   }
 
   function openQrScannerModal() {
+    if (!isAdminSessionActive()) {
+      showToast('สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin)', 'ระบบเชื่อมต่อ Cloud มาตรฐานให้อัตโนมัติแล้ว กรุณาลงชื่อเข้าใช้ด้วยรหัสผ่านตามสิทธิ์', 'warning');
+      return;
+    }
     const modal = document.getElementById('qrScannerModal');
     if (modal) {
       modal.classList.remove('hidden');
@@ -4971,7 +4994,7 @@ const FMMS = (function() {
       docId: 'GSHEET-FULL-SYNC',
       docType: 'ฐานข้อมูลระบบวิศวกรรมอาคาร FMMS (8 Tabs)',
       actionTitle: 'ส่งออกและยืนยันข้อมูลขึ้น Google Sheet Cloud สำเร็จ',
-      version: 'v3.1.5-ENT (Multi-Tab Master Database)',
+      version: 'v3.1.6-ENT (Multi-Tab Master Database)',
       details: 'ฐานข้อมูลทั้งหมด 8 แท็บ (Users, Tasks, Memos, Schedules, Costs, Vendors, Audits, Config) ถูกส่งไปยัง Google Sheet Data MA TWPP และได้รับการยืนยันข้อมูลทุกเครื่องเรียบร้อยแล้ว'
     });
   }
@@ -7485,7 +7508,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * LINE MESSAGING API ALERT ENGINE (v3.1.5-ENT)
+   * LINE MESSAGING API ALERT ENGINE (v3.1.6-ENT)
    * ==========================================================================
    */
   async function testLineAlert() {
@@ -7528,7 +7551,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.5-ENT)
+   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.6-ENT)
    * ==========================================================================
    */
   function showUserTaskWelcomePopup(user) {

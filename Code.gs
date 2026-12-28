@@ -46,7 +46,7 @@ const CONFIG = {
   })(),
   SYSTEM_NAME: 'FMMS - Data MA TWPP',
   ENTITY_ID: 'ENT-TWP',
-  VERSION: '3.1.4-ENT',
+  VERSION: '3.1.6-ENT',
   RELEASE_DATE: '2026-12-29',
   TIMEZONE: 'Asia/Bangkok',
   SHEETS: {
@@ -141,17 +141,19 @@ function doGet(e) {
     }
 
     if (action === 'bootstrap') {
-      if (isSystemLocked()) return jsonResponse({ ok: false, errorCode: 'ERR_SYSTEM_LOCKDOWN', message: 'ระบบอยู่ระหว่างโหมดล็อกดาวน์เพื่อความปลอดภัย กรุณาติดต่อ Admin' });
-      ensureDatabaseReadyCached();
-      return jsonResponse(handleBootstrap(params, startTime));
+      writeSecurityAuditLog('UNAUTHORIZED_ACCESS', { userId: 'ANON', roleLevel: 0 }, 'GET:bootstrap', 'DENIED', 'Public GET bootstrap blocked');
+      return jsonResponse({
+        ok: false,
+        errorCode: 'ERR_AUTH_REQUIRED',
+        message: 'ไม่อนุญาตให้ดึงข้อมูลผ่าน GET สาธารณะ กรุณาลงชื่อเข้าใช้ผ่านระบบก่อนใช้งาน',
+        timestamp: formatISO(new Date())
+      });
     }
 
     return jsonResponse({
       ok: true,
       service: CONFIG.SYSTEM_NAME,
       version: CONFIG.VERSION,
-      spreadsheetId: CONFIG.SPREADSHEET_ID,
-      driveFolderId: CONFIG.DRIVE_FOLDER_ID,
       timestamp: formatISO(new Date()),
       message: 'FMMS Enterprise API Endpoint is active.'
     });
@@ -187,7 +189,8 @@ function doPost(e) {
     }
 
     // [SEC-API-SHIELD] Server-Side Signed Token & RBAC Verification (Never trust client roleLevel!)
-    const publicActions = ['ping', 'pingHealth', 'login', 'logout', 'bootstrap'];
+    // Zero-Trust: bootstrap requires valid HMAC session token (never public)
+    const publicActions = ['ping', 'pingHealth', 'login', 'logout'];
     let actor = {
       userId: 'ANON',
       username: 'anonymous',
@@ -254,7 +257,7 @@ function doPost(e) {
         result = nightlySecurityWatchdog();
         break;
       case 'bootstrap':
-        result = handleBootstrap(payload, startTime);
+        result = handleBootstrap(payload, startTime, actor);
         break;
       case 'login':
         result = handleLogin(payload, actor);
@@ -439,8 +442,9 @@ function handlePing(startTime) {
   };
 }
 
-function handleBootstrap(params, startTime) {
+function handleBootstrap(params, startTime, actor) {
   const ss = getSpreadsheet();
+  const isAdmin = Number((actor && actor.roleLevel) || 0) >= 3;
   const maxRows = Math.min(Number((params && params.limit) || 1000), 1000);
   const users = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.USERS))
     .filter(function(u) { return !isRowSoftDeleted(u); })
@@ -457,7 +461,11 @@ function handleBootstrap(params, startTime) {
     .filter(function(r) { return !isRowSoftDeleted(r); });
   const docRevisions = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.DOC_REVISIONS)).slice(-150).reverse();
   const logs = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.LOGS)).slice(-150).reverse();
-  const settings = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.SETTINGS));
+  const rawSettings = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.SETTINGS));
+  const settings = isAdmin ? rawSettings : rawSettings.filter(function(row) {
+    const k = String(row.SettingKey || '').toUpperCase();
+    return !/(TOKEN|SECRET|PASSWORD|KEY|WEBHOOK)/.test(k);
+  });
 
   const projects = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.PROJECTS))
     .filter(function(r) { return !isRowSoftDeleted(r); });
@@ -479,9 +487,11 @@ function handleBootstrap(params, startTime) {
       projects: projects,
       milestones: milestones
     },
-    resources: {
+    resources: isAdmin ? {
       spreadsheetId: CONFIG.SPREADSHEET_ID,
       driveFolderId: CONFIG.DRIVE_FOLDER_ID
+    } : {
+      connected: true
     },
     latencyMs: new Date().getTime() - startTime
   };
@@ -2272,27 +2282,25 @@ function setupMasterHubDb(actor) {
 function handlePingHealth(startTime) {
   let sheetOk = false;
   let driveOk = false;
-  let sheetName = '';
-  let driveName = '';
   const missingTabs = [];
 
   try {
     const ss = getSpreadsheet();
-    sheetName = ss.getName();
-    sheetOk = true;
-    Object.keys(SCHEMAS).forEach(function(tabName) {
-      if (!ss.getSheetByName(tabName)) missingTabs.push(tabName);
-    });
+    if (ss) {
+      sheetOk = true;
+      Object.keys(SCHEMAS).forEach(function(tabName) {
+        if (!ss.getSheetByName(tabName)) missingTabs.push(tabName);
+      });
+    }
   } catch (e) {
-    sheetName = 'Error: ' + e.message;
+    Logger.log('[pingHealth] sheet check failed: ' + (e && e.message ? e.message : e));
   }
 
   try {
     const folder = getRootDriveFolder();
-    driveName = folder.getName();
-    driveOk = true;
+    if (folder) driveOk = true;
   } catch (e) {
-    driveName = 'Error: ' + e.message;
+    Logger.log('[pingHealth] drive check failed: ' + (e && e.message ? e.message : e));
   }
 
   const healthy = sheetOk && driveOk && missingTabs.length === 0;
@@ -2301,12 +2309,12 @@ function handlePingHealth(startTime) {
     code: healthy ? 'OK' : 'NEEDS_SETUP',
     status: healthy ? 'healthy' : 'needs_setup',
     sheetReady: sheetOk && missingTabs.length === 0,
-    missingTabs: missingTabs,
+    missingTabCount: missingTabs.length,
     system: CONFIG.SYSTEM_NAME,
     version: CONFIG.VERSION,
     resources: {
-      spreadsheet: { name: sheetName, connected: sheetOk },
-      driveFolder: { name: driveName, connected: driveOk }
+      spreadsheet: { connected: sheetOk },
+      driveFolder: { connected: driveOk }
     },
     latencyMs: new Date().getTime() - startTime,
     timestamp: formatISO(new Date())
