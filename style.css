@@ -581,3 +581,96 @@ body {
     min-height: 44px;
   }
 }
+
+/* ==========================================================================
+   MOBILE RESPONSIVE RULES & MOBILE CARD VIEW MODE
+   ========================================================================== */
+@media (max-width: 640px) {
+  .memo-modal-topbar {
+    height: auto !important;
+    min-height: 48px !important;
+    padding: 6px 8px !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    justify-content: space-between !important;
+  }
+  .memo-topbar-left {
+    display: none !important;
+  }
+  .memo-zoom-controls {
+    padding: 2px 4px !important;
+    gap: 3px !important;
+  }
+  .memo-zoom-value {
+    min-width: 36px !important;
+    font-size: 11px !important;
+  }
+  .memo-btn {
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    gap: 3px !important;
+  }
+  .memo-viewport-container {
+    padding: 10px 4px 50px 4px !important;
+    height: calc(100vh - 56px) !important;
+  }
+}
+
+/* Mobile Card Mode Container */
+.memo-mobile-card {
+  width: 100% !important;
+  max-width: 580px !important;
+  margin: 0 auto 30px auto !important;
+  background: #ffffff !important;
+  border-radius: 12px !important;
+  padding: 16px 18px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45) !important;
+  text-align: left !important;
+  color: #0f172a !important;
+  box-sizing: border-box !important;
+}
+
+.memo-mobile-card.hidden {
+  display: none !important;
+}
+
+/* ==========================================================================
+   PILOT PROJECTS, COLLISION LOCK & PRESENCE UTILITIES
+   ========================================================================== */
+
+/* Hide scrollbar for Chrome, Safari and Opera */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+/* Hide scrollbar for IE, Edge and Firefox */
+.no-scrollbar {
+  -ms-overflow-style: none;  /* IE and Edge */
+  scrollbar-width: none;  /* Firefox */
+}
+
+/* Pulsing dot for online presence */
+@keyframes pulseDot {
+  0% { transform: scale(0.95); opacity: 0.8; }
+  50% { transform: scale(1.15); opacity: 1; }
+  100% { transform: scale(0.95); opacity: 0.8; }
+}
+
+.pulse-dot {
+  animation: pulseDot 2s infinite ease-in-out;
+}
+
+/* Pilot Project & Milestone mobile card wrappers */
+@media (max-width: 640px) {
+  #pilotSubTabProjectsContent table,
+  #pilotSubTabMilestonesContent table,
+  #pilotSubTabRetentionContent table {
+    font-size: 12px;
+  }
+
+  .pilot-mobile-action-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
+

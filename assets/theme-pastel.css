@@ -1,0 +1,287 @@
+/* ============================================================================
+ * NIPON DEVHUB PASTEL MINIMAL THEME + VISUAL CRAFT + DARK MODE + A11Y
+ * Master Standard v2.2.7 (60-30-10 Pastel Minimal, Layered 1px Surfaces,
+ * Clean Data Tables, Functional Motion Only, Skeleton Loading, Zero Pure Black)
+ * ============================================================================ */
+
+:root {
+  --nd-surface: #FFF8F5;
+  --nd-card: #FFFFFF;
+  --nd-sidebar: #FCF2EB;
+  --nd-outline: #C2C8C2;
+  --nd-text: #193629;
+  --nd-muted: #52635B;
+  --nd-primary: #264336;
+  --nd-primary-hover: #1D3429;
+  --nd-sage: #D7F8E6;
+  --nd-peach: #FFEDE7;
+  --nd-butter: #FFEEDB;
+  --nd-error-bg: #FFDAD6;
+  --nd-error-fg: #93000A;
+  --nd-error-border: #BA1A1A;
+  --nd-radius-outer: 12px;
+  --nd-radius-inner: 8px;
+}
+
+html.dark {
+  --nd-surface: #17130F;
+  --nd-card: #221D18;
+  --nd-sidebar: #1D1814;
+  --nd-outline: #3B352E;
+  --nd-text: #F5EFEA;
+  --nd-muted: #BEB5AC;
+  --nd-primary: #264336;
+  --nd-primary-hover: #315645;
+  --nd-sage: #1E3A2B;
+  --nd-peach: #38251E;
+  --nd-butter: #3B2C1A;
+  --nd-error-bg: #4A1C1C;
+  --nd-error-fg: #FFB4AB;
+  --nd-error-border: #F2B8B5;
+}
+
+/* Typography & Cross-OS Fluid Sizing */
+html {
+  font-size: clamp(14px, 1vw + 10px, 16px);
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Sarabun', 'TH Sarabun New', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  line-height: 1.55;
+  background-color: var(--nd-surface) !important;
+  color: var(--nd-text) !important;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.font-mono-code,
+td.text-right,
+th.text-right {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-code {
+  font-family: 'Source Code Pro', monospace !important;
+}
+
+/* Functional Motion Only: Disable idle pulse/floating distractions */
+.animate-pulse,
+.status-dot-live,
+.pulse-dot {
+  animation: none !important;
+}
+
+a, button, input, select, textarea, tr {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+/* Layered 1px Surfaces */
+.arch-workspace-bg {
+  background-color: var(--nd-surface) !important;
+  background-image: radial-gradient(var(--nd-outline) 0.5px, transparent 0.5px) !important;
+  background-size: 24px 24px !important;
+}
+
+.arch-login-bg {
+  background-color: #264336 !important;
+  background-image:
+    radial-gradient(circle at 18% 20%, rgba(215, 248, 230, 0.14) 0%, transparent 45%),
+    linear-gradient(145deg, #193629 0%, #264336 58%, #1E352B 100%) !important;
+}
+
+html.dark .arch-login-bg {
+  background-color: #17130F !important;
+  background-image: linear-gradient(145deg, #17130F 0%, #1F2A24 55%, #1D1814 100%) !important;
+}
+
+.arch-banner-bg {
+  background-color: #264336 !important;
+  background-image: linear-gradient(95deg, #193629 0%, #264336 68%, #2F5242 100%) !important;
+}
+
+body > header {
+  background-color: #264336 !important;
+  border-bottom: 1px solid var(--nd-outline) !important;
+}
+
+html.dark body > header {
+  background-color: #1D1814 !important;
+  border-bottom-color: #3B352E !important;
+}
+
+.enterprise-card {
+  background: var(--nd-card) !important;
+  border: 1px solid var(--nd-outline) !important;
+  border-radius: var(--nd-radius-outer) !important;
+  box-shadow: 0 1px 2px rgba(25, 54, 41, 0.04) !important;
+}
+
+.enterprise-panel-header {
+  background: var(--nd-sidebar) !important;
+  border-bottom: 1px solid var(--nd-outline) !important;
+  color: var(--nd-text) !important;
+}
+
+/* Clean Data Tables: Horizontal 1px Dividers Only (No Vertical Grid Clutter) */
+main table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+main table thead th {
+  background-color: var(--nd-sidebar) !important;
+  color: var(--nd-text) !important;
+  border-top: 1px solid var(--nd-outline) !important;
+  border-bottom: 1px solid var(--nd-outline) !important;
+  border-left: none !important;
+  border-right: none !important;
+  font-weight: 600;
+}
+
+main table tbody td {
+  border-bottom: 1px solid var(--nd-outline) !important;
+  border-left: none !important;
+  border-right: none !important;
+}
+
+main table tbody tr:hover {
+  background-color: rgba(215, 248, 230, 0.28) !important;
+}
+
+html.dark main table tbody tr:hover {
+  background-color: rgba(38, 67, 54, 0.25) !important;
+}
+
+/* Uniform Form Inputs & Focus Rings (4px Grid + Nested Radii) */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+select {
+  min-height: 44px;
+  border-radius: var(--nd-radius-inner) !important;
+  border-color: var(--nd-outline) !important;
+}
+
+textarea {
+  border-radius: var(--nd-radius-inner) !important;
+  border-color: var(--nd-outline) !important;
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--nd-primary) !important;
+  outline-offset: 1px;
+}
+
+/* Skeleton Loading Bars */
+@keyframes ndShimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.nd-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(90deg, #EFE7E1 25%, #F8F2EE 50%, #EFE7E1 75%);
+  background-size: 200% 100%;
+  animation: ndShimmer 1.4s ease-in-out infinite;
+}
+
+html.dark .nd-skeleton {
+  background: linear-gradient(90deg, #2B2520 25%, #37302A 50%, #2B2520 75%);
+  background-size: 200% 100%;
+}
+
+/* Pastel Primary Overrides */
+.bg-teal-600 {
+  background-color: var(--nd-primary) !important;
+}
+.hover\:bg-teal-500:hover,
+.hover\:bg-teal-700:hover {
+  background-color: var(--nd-primary-hover) !important;
+}
+
+/* Dark Mode Surface Overrides */
+html.dark .bg-white,
+html.dark .bg-slate-50,
+html.dark .bg-slate-100 {
+  background-color: var(--nd-card) !important;
+  color: var(--nd-text) !important;
+}
+
+html.dark .border-slate-200,
+html.dark .border-slate-300 {
+  border-color: var(--nd-outline) !important;
+}
+
+html.dark .text-slate-900,
+html.dark .text-slate-800,
+html.dark .text-slate-700 {
+  color: var(--nd-text) !important;
+}
+
+html.dark .text-slate-600,
+html.dark .text-slate-500,
+html.dark .text-slate-400 {
+  color: var(--nd-muted) !important;
+}
+
+html.dark input,
+html.dark select,
+html.dark textarea {
+  background-color: var(--nd-sidebar) !important;
+  color: var(--nd-text) !important;
+  border-color: var(--nd-outline) !important;
+}
+
+/* Touch Ergonomics (>= 44x44px on mobile & primary controls) */
+button,
+[role="button"],
+.touch-target {
+  min-height: 44px;
+}
+
+header button,
+table button {
+  min-height: 36px;
+}
+
+@media (max-width: 767px) {
+  button,
+  [role="button"],
+  header button,
+  table button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+/* Formal A4 Print Lock: Pure White Paper & Single-Family Sarabun */
+.a4-paper-sheet,
+.a4-paper-sheet *,
+.a4-paper-sheet .font-mono-code {
+  font-family: 'TH Sarabun New', 'Sarabun', sans-serif !important;
+}
+
+@media print {
+  html,
+  html.dark,
+  body,
+  .a4-paper-sheet,
+  .a4-paper-sheet * {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: 'TH Sarabun New', 'Sarabun', sans-serif !important;
+    line-height: 1.5 !important;
+  }
+  #fmmsGlobalPdpaFooter,
+  #fmmsDevModeBanner,
+  #fmmsVersionRefreshBanner,
+  #fmmsPdpaModal,
+  #fmmsSyncReminderModal,
+  #fmmsUserManualModal {
+    display: none !important;
+  }
+}

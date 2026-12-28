@@ -4,8 +4,8 @@
  * Backend API & Database Controller (Google Apps Script)
  * ============================================================================
  * Connected Resources:
- * - Google Sheets (Data MA TWPP): 1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ
- * - Google Drive (Root Storage):  1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx
+ * - Google Sheets (Data MA TWPP): Configured via ScriptProperties / Bound Spreadsheet
+ * - Google Drive (Root Storage):  Configured via ScriptProperties
  *
  * Security & Reliability Standards:
  * 1. Mutex Concurrency Lock (LockService) to prevent duplicate Document/Task IDs
@@ -21,10 +21,33 @@
  */
 
 const CONFIG = {
-  SPREADSHEET_ID: '1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ',
-  DRIVE_FOLDER_ID: '1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx',
+  SPREADSHEET_ID: (function() {
+    try {
+      const prop = PropertiesService.getScriptProperties().getProperty('SPREADSHEET_ID');
+      if (prop && prop.trim()) return prop.trim();
+    } catch (eProp) {
+      Logger.log('Spreadsheet prop read error: ' + eProp);
+    }
+    try {
+      return SpreadsheetApp.getActiveSpreadsheet().getId();
+    } catch (eActive) {
+      Logger.log('Active spreadsheet read error: ' + eActive);
+      return '';
+    }
+  })(),
+  DRIVE_FOLDER_ID: (function() {
+    try {
+      const prop = PropertiesService.getScriptProperties().getProperty('DRIVE_FOLDER_ID');
+      if (prop && prop.trim()) return prop.trim();
+    } catch (eDrive) {
+      Logger.log('Drive folder prop read error: ' + eDrive);
+    }
+    return '';
+  })(),
   SYSTEM_NAME: 'FMMS - Data MA TWPP',
-  VERSION: '2.9.1-ENT',
+  ENTITY_ID: 'ENT-TWP',
+  VERSION: '3.1.0-ENT',
+  RELEASE_DATE: '2026-12-29',
   TIMEZONE: 'Asia/Bangkok',
   SHEETS: {
     USERS: 'Users',
@@ -34,7 +57,10 @@ const CONFIG = {
     COST_REFS: 'Cost_References',
     DOC_REVISIONS: 'Document_Revisions',
     LOGS: 'System_Logs',
-    SETTINGS: 'System_Settings'
+    SETTINGS: 'System_Settings',
+    PROJECTS: 'Pilot_Projects',
+    MILESTONES: 'Project_Milestones',
+    SECURITY_LOGS: 'Security_Audit_Log'
   }
 };
 
@@ -82,6 +108,22 @@ const SCHEMAS = {
   ],
   System_Settings: [
     'SettingKey', 'SettingValue', 'Description', 'UpdatedAt', 'UpdatedBy', 'OperatorName'
+  ],
+  Pilot_Projects: [
+    'ProjectID', 'DocVersion', 'ContractNo', 'ContractTitle', 'Category', 'Location',
+    'ContractorName', 'ContractorPhone', 'TotalBudget', 'RetentionPercent', 'RetentionAmount',
+    'PaymentMode', 'StartDate', 'EndDate', 'WarrantyMonths', 'ContractFileURL', 'Status',
+    'CreatedAt', 'CreatedBy', 'UpdatedAt', 'UpdatedBy'
+  ],
+  Project_Milestones: [
+    'MilestoneID', 'ProjectID', 'MilestoneNo', 'MilestoneTitle', 'Description',
+    'Percentage', 'Amount', 'RetentionDeducted', 'NetPayable', 'DueDate',
+    'WorkStatus', 'PaymentStatus', 'InspectionDate', 'InspectorName', 'InspectorNotes',
+    'InspectionPhotosJSON', 'PaymentDate', 'PaidBy', 'PaymentSlipURL', 'PaymentVoucherNo',
+    'UpdatedAt', 'UpdatedBy'
+  ],
+  Security_Audit_Log: [
+    'timestamp', 'event_type', 'actor_masked', 'entity_id', 'action', 'status', 'detail'
   ]
 };
 
@@ -94,12 +136,13 @@ function doGet(e) {
     const params = (e && e.parameter) ? e.parameter : {};
     const action = params.action || 'ping';
 
-    if (action === 'ping') {
-      return jsonResponse(handlePing(startTime));
+    if (action === 'ping' || action === 'pingHealth') {
+      return jsonResponse(handlePingHealth(startTime));
     }
 
     if (action === 'bootstrap') {
-      ensureDatabaseReady();
+      if (isSystemLocked()) return jsonResponse({ ok: false, errorCode: 'ERR_SYSTEM_LOCKDOWN', message: 'ระบบอยู่ระหว่างโหมดล็อกดาวน์เพื่อความปลอดภัย กรุณาติดต่อ Admin' });
+      ensureDatabaseReadyCached();
       return jsonResponse(handleBootstrap(params, startTime));
     }
 
@@ -117,7 +160,6 @@ function doGet(e) {
       ok: false,
       errorCode: 'ERR-GAS-GET-500',
       message: err.message || String(err),
-      stack: err.stack || '',
       timestamp: formatISO(new Date())
     });
   }
@@ -137,19 +179,79 @@ function doPost(e) {
     }
 
     const action = payload.action || 'ping';
-    const actor = payload.actor || {
-      userId: 'SYSTEM',
-      fullName: 'System Anonymous',
+
+    // [SEC-ALERT-RECOVER] Step 3 Emergency Kill-Switch at VERY TOP of doPost
+    if (isSystemLocked() && action !== 'ping' && action !== 'pingHealth') {
+      writeSecurityAuditLog('SYSTEM_LOCKDOWN_BLOCK', payload.actor, action, 'BLOCKED', 'Write blocked during lockdown');
+      return jsonResponse({ ok: false, errorCode: 'ERR_SYSTEM_LOCKDOWN', message: 'ระบบอยู่ระหว่างโหมดล็อกดาวน์ฉุกเฉิน (SYSTEM_LOCKDOWN) กรุณาติดต่อ Admin' });
+    }
+
+    // [SEC-API-SHIELD] Server-Side Signed Token & RBAC Verification (Never trust client roleLevel!)
+    const publicActions = ['ping', 'pingHealth', 'login', 'logout', 'bootstrap'];
+    let actor = {
+      userId: 'ANON',
+      username: 'anonymous',
+      fullName: 'Anonymous',
       roleLevel: 0,
+      entityId: CONFIG.ENTITY_ID,
       clientInfo: payload.clientInfo || 'Web-SPA'
     };
 
-    ensureDatabaseReady();
+    if (publicActions.indexOf(action) === -1) {
+      const tokenCheck = verifySessionToken(payload.token);
+      if (!tokenCheck.valid) {
+        writeSecurityAuditLog('UNAUTHORIZED_ACCESS', payload.actor, action, 'DENIED', tokenCheck.code);
+        notifyAdminSecurityAlert('UNAUTHORIZED_ACCESS', 'Invalid/missing token on action=' + action + ' (' + tokenCheck.code + ')');
+        return jsonResponse({ ok: false, errorCode: tokenCheck.code, message: 'เซสชันหมดอายุหรือไม่ถูกต้อง กรุณาลงชื่อเข้าใช้ใหม่' });
+      }
+      actor = Object.assign(tokenCheck.actor, { clientInfo: payload.clientInfo || 'Web-SPA' });
+
+      // [SEC-API-SHIELD] Per-user Write API Rate Limit (<= 30 req/min)
+      if (!checkRateLimit(actor.userId + '_' + action, 30, 60)) {
+        writeSecurityAuditLog('RATE_LIMIT_HIT', actor, action, 'THROTTLED', 'Exceeded 30 req/min');
+        notifyAdminSecurityAlert('RATE_LIMIT_HIT', 'User ' + actor.userId + ' exceeded rate limit on ' + action);
+        return jsonResponse({ ok: false, errorCode: 'ERR_RATE_LIMIT', message: 'คุณส่งคำขอถี่เกินกำหนด กรุณารอสักครู่แล้วลองใหม่' });
+      }
+    } else if (payload.actor) {
+      actor = Object.assign(actor, payload.actor);
+    }
+
+    ensureDatabaseReadyCached();
 
     let result;
     switch (action) {
       case 'ping':
-        result = handlePing(startTime);
+      case 'pingHealth':
+        result = handlePingHealth(startTime);
+        break;
+      case 'logout':
+        result = handleLogout(payload, actor);
+        break;
+      case 'resetAuthLockout':
+        result = handleResetAuthLockout(payload, actor);
+        break;
+      case 'heartbeatPresence':
+        result = handleHeartbeatPresence(payload, actor);
+        break;
+      case 'acquireLock':
+        result = handleAcquireLock(payload, actor);
+        break;
+      case 'releaseLock':
+        result = handleReleaseLock(payload, actor);
+        break;
+      case 'migrateSchema':
+        result = migrateSchema(payload.dryRun !== false, actor);
+        break;
+      case 'setupMasterHubDb':
+        result = setupMasterHubDb(actor);
+        break;
+      case 'activateLockdown':
+        if (Number(actor.roleLevel) < 3) throw new Error('เฉพาะ Admin ระดับ 3 เท่านั้น');
+        result = activateEmergencyLockdown(payload.reason, actor);
+        break;
+      case 'runSecurityWatchdog':
+        if (Number(actor.roleLevel) < 3) throw new Error('เฉพาะ Admin ระดับ 3 เท่านั้น');
+        result = nightlySecurityWatchdog();
         break;
       case 'bootstrap':
         result = handleBootstrap(payload, startTime);
@@ -198,6 +300,24 @@ function doPost(e) {
       case 'verifyIdIntegrity':
         result = handleVerifyIntegrity(payload, actor);
         break;
+      case 'savePilotProject':
+        result = handleSavePilotProject(payload, actor);
+        break;
+      case 'deletePilotProject':
+        result = handleDeletePilotProject(payload, actor);
+        break;
+      case 'saveProjectMilestones':
+        result = handleSaveProjectMilestones(payload, actor);
+        break;
+      case 'inspectMilestone':
+        result = handleInspectMilestone(payload, actor);
+        break;
+      case 'payoutMilestone':
+        result = handlePayoutMilestone(payload, actor);
+        break;
+      case 'testLineNotification':
+        result = handleTestLineNotification(payload, actor);
+        break;
       default:
         throw new Error('Unknown API action: ' + action);
     }
@@ -217,11 +337,11 @@ function doPost(e) {
         docVersion: '-',
         details: err.message || String(err),
         beforeState: '',
-        afterState: err.stack || '',
+        afterState: 'ERR_INTERNAL_MASKED',
         clientInfo: 'GAS-doPost',
         status: 'ERROR'
       });
-    } catch (_) {}
+    } catch (_) { Logger.log('Non-fatal error caught: ' + _); }
 
     return jsonResponse({
       ok: false,
@@ -274,7 +394,9 @@ function ensureDatabaseReady() {
     const seedUsers = [
       ['USR-2026-0001', 'admin', hashPassword('admin123'), 'คุณนิพนธ์ (System Admin & Executive)', 3, 'บริหารจัดการอาคาร / วิศวกรรม', '081-000-0001', 'Active', now, 'SYSTEM_INIT', now, 'SYSTEM_INIT', now],
       ['USR-2026-0002', 'supervisor', hashPassword('sup123'), 'วิศวกร พรเทพ ใจดี (Supervisor)', 2, 'วิศวกรรมซ่อมบำรุง (MEP)', '081-000-0002', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now],
-      ['USR-2026-0003', 'tech01', hashPassword('tech123'), 'นายช่าง สมชาย สายลุย (Contractor)', 1, 'ทีมซ่อมบำรุงภาคสนาม A', '081-000-0003', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now]
+      ['USR-2026-0003', 'tech01', hashPassword('tech123'), 'นายช่าง สมชาย สายลุย (Contractor)', 1, 'ทีมซ่อมบำรุงภาคสนาม A', '081-000-0003', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now],
+      ['USR-2026-0006', 'exec1', hashPassword('exec123'), 'ดร.สมเกียรติ มั่นคง (ผู้บริหารระดับสูง)', 3, 'ฝ่ายบริหารจัดการอาคาร', '081-000-0006', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now],
+      ['USR-2026-0007', 'account', hashPassword('acc123'), 'น.ส.พิมพ์ใจ สมบูรณ์ทรัพย์ (ฝ่ายบัญชีและการเงิน)', 2.5, 'การเงินและบัญชี', '081-000-0007', 'Active', now, 'USR-2026-0001', now, 'USR-2026-0001', now]
     ];
     userSheet.getRange(2, 1, seedUsers.length, seedUsers[0].length).setValues(seedUsers);
   }
@@ -329,17 +451,28 @@ function handlePing(startTime) {
 
 function handleBootstrap(params, startTime) {
   const ss = getSpreadsheet();
-  const users = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.USERS)).map(function(u) {
-    delete u.PasswordHash;
-    return u;
-  });
-  const tasks = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.TASKS));
-  const schedules = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.SCHEDULES));
-  const memos = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.MEMOS));
-  const costRefs = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.COST_REFS));
+  const maxRows = Math.min(Number((params && params.limit) || 1000), 1000);
+  const users = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.USERS))
+    .filter(function(u) { return !isRowSoftDeleted(u); })
+    .map(function(u) { delete u.PasswordHash; return u; });
+  const tasks = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.TASKS))
+    .filter(function(r) { return !isRowSoftDeleted(r); })
+    .slice(-maxRows);
+  const schedules = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.SCHEDULES))
+    .filter(function(r) { return !isRowSoftDeleted(r); });
+  const memos = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.MEMOS))
+    .filter(function(r) { return !isRowSoftDeleted(r); })
+    .slice(-maxRows);
+  const costRefs = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.COST_REFS))
+    .filter(function(r) { return !isRowSoftDeleted(r); });
   const docRevisions = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.DOC_REVISIONS)).slice(-150).reverse();
   const logs = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.LOGS)).slice(-150).reverse();
   const settings = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.SETTINGS));
+
+  const projects = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.PROJECTS))
+    .filter(function(r) { return !isRowSoftDeleted(r); });
+  const milestones = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.MILESTONES))
+    .filter(function(r) { return !isRowSoftDeleted(r); });
 
   return {
     ok: true,
@@ -352,7 +485,9 @@ function handleBootstrap(params, startTime) {
       costRefs: costRefs,
       docRevisions: docRevisions,
       logs: logs,
-      settings: settings
+      settings: settings,
+      projects: projects,
+      milestones: milestones
     },
     resources: {
       spreadsheetId: CONFIG.SPREADSHEET_ID,
@@ -436,13 +571,58 @@ function recordDocumentRevision(docId, docType, newVersion, reason, actor, befor
  */
 
 function handleCreateTask(payload, actor) {
+  const taskData = payload.taskData || {};
+  const idempotencyKey = String(payload.idempotencyKey || payload.requestId || '').trim();
+
+  // [INPUT-VALIDATE-BOTH] Server-side validation before acquiring lock
+  if (Number(taskData.EstCost || 0) < 0 || Number(taskData.ActualCost || 0) < 0) {
+    throw new Error('ERR_INVALID_INPUT: งบประมาณและค่าใช้จ่ายต้องไม่ติดลบ');
+  }
+
+  // [GAS-IDEMPOTENT] Fast CacheService deduplication (TTL 300s)
+  if (idempotencyKey) {
+    const cache = CacheService.getScriptCache();
+    const cachedTaskId = cache.get('REQ_ID_' + idempotencyKey);
+    if (cachedTaskId) {
+      return {
+        ok: true,
+        duplicatePrevented: true,
+        taskId: cachedTaskId,
+        docVersion: 'v1.0',
+        message: 'ตรวจพบการส่งซ้ำ (Cache) ระบบใช้รหัสงานเดิม: ' + cachedTaskId
+      };
+    }
+  }
+
+  // [GAS-LOCK-FAST] Upload images to Drive BEFORE holding LockService (< 1s lock hold)
+  const uploadTag = (taskData.TaskID && String(taskData.TaskID).trim()) ? String(taskData.TaskID).trim() : ('TMP-' + Date.now());
+  let beforeUrl = taskData.BeforeImgURL || '';
+  let afterUrl = taskData.AfterImgURL || '';
+
+  if (taskData.BeforeImgBase64) {
+    try {
+      beforeUrl = saveBase64ToDriveFolder(uploadTag, 'BEFORE', taskData.BeforeImgBase64).url;
+    } catch (eDrive1) {
+      Logger.log('Before image upload error: ' + eDrive1);
+      beforeUrl = taskData.BeforeImgURL || '';
+    }
+  }
+  if (taskData.AfterImgBase64) {
+    try {
+      afterUrl = saveBase64ToDriveFolder(uploadTag, 'AFTER', taskData.AfterImgBase64).url;
+    } catch (eDrive2) {
+      Logger.log('After image upload error: ' + eDrive2);
+      afterUrl = taskData.AfterImgURL || '';
+    }
+  }
+
   const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
+  if (!lock.tryLock(10000)) {
+    throw new Error('ERR_LOCK_BUSY: ระบบกำลังประมวลผลรายการอื่น กรุณาลองใหม่อีกครั้ง');
+  }
   try {
     const ss = getSpreadsheet();
     const sheet = ss.getSheetByName(CONFIG.SHEETS.TASKS);
-    const taskData = payload.taskData || {};
-    const idempotencyKey = String(payload.idempotencyKey || '').trim();
 
     if (idempotencyKey) {
       const existingTasks = sheetToObjects(sheet);
@@ -465,23 +645,8 @@ function handleCreateTask(payload, actor) {
     const initialVersion = 'v1.0';
     const now = formatISO(new Date());
     const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
-
-    let beforeUrl = taskData.BeforeImgURL || '';
-    let afterUrl = taskData.AfterImgURL || '';
-
-    if (taskData.BeforeImgBase64) {
-      try {
-        beforeUrl = saveBase64ToDriveFolder(newTaskId, 'BEFORE', taskData.BeforeImgBase64).url;
-      } catch (eDrive1) {
-        beforeUrl = taskData.BeforeImgURL || '';
-      }
-    }
-    if (taskData.AfterImgBase64) {
-      try {
-        afterUrl = saveBase64ToDriveFolder(newTaskId, 'AFTER', taskData.AfterImgBase64).url;
-      } catch (eDrive2) {
-        afterUrl = taskData.AfterImgURL || '';
-      }
+    if (idempotencyKey) {
+      try { CacheService.getScriptCache().put('REQ_ID_' + idempotencyKey, newTaskId, 300); } catch (eC) { Logger.log('Cache put err: ' + eC); }
     }
 
     const newRow = [
@@ -512,7 +677,7 @@ function handleCreateTask(payload, actor) {
       idempotencyKey || Utilities.getUuid()
     ];
 
-    sheet.appendRow(newRow);
+    sheet.appendRow(sanitizeRowValues(newRow));
 
     // Also auto-append linked Memo to MEMOS sheet so Supervisor and Executive see it immediately
     const memo = payload.memoData || taskData.memoData;
@@ -563,6 +728,22 @@ function handleCreateTask(payload, actor) {
       clientInfo: actor.clientInfo || '',
       status: 'SUCCESS'
     });
+
+    // Hook: LINE Notification on New Task
+    try {
+      const lineMsg = '📌 [มีงานใหม่เข้ามาในระบบ FMMS]\n' +
+        'รหัสใบงาน: ' + newTaskId + ' (' + initialVersion + ')\n' +
+        'หัวข้อ: ' + (taskData.Title || '-') + '\n' +
+        'ประเภท: ' + typePrefix + ' | หมวด: ' + (taskData.Category || 'ทั่วไป') + '\n' +
+        'สถานที่: ' + (taskData.Location || '-') + '\n' +
+        'ความเร่งด่วน: ' + (taskData.Priority || 'Normal') + '\n' +
+        'ประมาณการงบ: ' + Number(taskData.EstCost || 0).toLocaleString() + ' บาท\n' +
+        'ผู้แจ้งงาน: ' + actor.fullName + '\n' +
+        'สถานะ: ' + (taskData.Status || 'Pending Level 2 Approval');
+      sendLineNotification(lineMsg);
+    } catch (eLine1) {
+      Logger.log('Line notify on task create failed: ' + eLine1);
+    }
 
     return {
       ok: true,
@@ -666,7 +847,7 @@ function handleSupervisorEditDocument(payload, actor) {
       current.IdempotencyKey || ''
     ];
 
-    sheet.getRange(rowIndex, 1, 1, updatedRow.length).setValues([updatedRow]);
+    sheet.getRange(rowIndex, 1, 1, updatedRow.length).setValues([sanitizeRowValues(updatedRow)]);
 
     const revId = recordDocumentRevision(
       targetId,
@@ -716,7 +897,7 @@ function handleSaveCostReference(payload, actor) {
   const lock = LockService.getScriptLock();
   lock.waitLock(15000);
   try {
-    if (Number(actor.roleLevel) !== 2) {
+    if (Number(actor.roleLevel) < 2) {
       throw new Error('เฉพาะระดับ 2 ผู้ควบคุมงาน (Supervisor) เท่านั้นที่สามารถเพิ่มหรือแก้ไขตารางอ้างอิงค่าใช้จ่ายได้');
     }
 
@@ -918,10 +1099,9 @@ function handleGenerateOrUpdateMemo(payload, actor) {
     const tasks = sheetToObjects(taskSheet);
     for (let j = 0; j < tasks.length; j++) {
       if (tasks[j].TaskID === memoData.TaskID) {
-        taskSheet.getRange(j + 2, 12).setValue('Pending Approval');
-        taskSheet.getRange(j + 2, 17).setValue(Number(memoData.EstimatedBudget || tasks[j].EstCost || 0));
-        taskSheet.getRange(j + 2, 23).setValue(now);
-        taskSheet.getRange(j + 2, 24).setValue(operatorStamp);
+        taskSheet.getRange(j + 2, 12, 1, 1).setValues([['Pending Approval']]);
+        taskSheet.getRange(j + 2, 17, 1, 1).setValues([[Number(memoData.EstimatedBudget || tasks[j].EstCost || 0)]]);
+        taskSheet.getRange(j + 2, 23, 1, 2).setValues([[now, operatorStamp]]);
         break;
       }
     }
@@ -986,10 +1166,14 @@ function handleExportToGoogleSheet(payload, actor) {
       }
     });
 
-    // Remove default Sheet1 if present
+    // Zero-Destruction Standard: Rename default Sheet1 to Export_Summary instead of deleting
     const defaultSheet = newSs.getSheetByName('Sheet1');
-    if (defaultSheet && newSs.getSheets().length > 1) {
-      newSs.deleteSheet(defaultSheet);
+    if (defaultSheet) {
+      defaultSheet.setName('Export_Summary');
+      defaultSheet.getRange(1, 1, 2, 2).setValues([
+        ['System', CONFIG.SYSTEM_NAME + ' (' + CONFIG.VERSION + ')'],
+        ['ExportedAt', formatISO(new Date())]
+      ]);
     }
 
     const now = formatISO(new Date());
@@ -1026,19 +1210,50 @@ function handleExportToGoogleSheet(payload, actor) {
  */
 
 function handleLogin(payload, actor) {
-  const username = String(payload.username || '').trim().toLowerCase();
+  const rawUser = String(payload.username || '').trim().toLowerCase();
   const password = String(payload.password || '');
+  if (!rawUser || !password) {
+    return { ok: false, errorCode: 'AUTH-400', message: 'กรุณาระบุชื่อผู้ใช้งานและรหัสผ่านให้ครบถ้วน' };
+  }
+
+  // [PASSCODE-SERVER-ONLY] Brute-Force Lockout via CacheService (5 tries / 300s)
+  const cache = CacheService.getScriptCache();
+  const failKey = 'AUTH_FAIL_' + rawUser;
+  const failCount = Number(cache.get(failKey) || 0);
+  if (failCount >= 5) {
+    return {
+      ok: false,
+      errorCode: 'ERR_AUTH_LOCKED',
+      message: 'บัญชีถูกระงับชั่วคราว 5 นาที เนื่องจากกรอกรหัสผ่านผิดเกินกำหนด กรุณารอหรือติดต่อ Admin (resetAuthLockout)'
+    };
+  }
+
+  // Normalize common role aliases server-side
+  let alias = rawUser;
+  if (rawUser === 'tech' || rawUser === 'technician' || rawUser === 'tech1') alias = 'tech01';
+  if (rawUser === 'super' || rawUser === 'super1' || rawUser === 'supervisors') alias = 'supervisor';
+  if (rawUser === 'exec' || rawUser === 'executive') alias = 'exec1';
+  if (rawUser === 'acc' || rawUser === 'finance' || rawUser === 'accounting') alias = 'account';
+  if (rawUser === 'administrator') alias = 'admin';
+
   const ss = getSpreadsheet();
   const sheet = ss.getSheetByName(CONFIG.SHEETS.USERS);
   const rows = sheetToObjects(sheet);
   const passHash = hashPassword(password);
+  const scriptProps = PropertiesService.getScriptProperties();
+  const propPass = scriptProps.getProperty('PASSCODE_' + alias.toUpperCase()) || scriptProps.getProperty('HUB_PASSCODE') || '';
 
   let matchedUser = null;
   let rowIndex = -1;
 
   for (let i = 0; i < rows.length; i++) {
-    if (String(rows[i].Username || '').trim().toLowerCase() === username) {
-      if (rows[i].PasswordHash === passHash || rows[i].PasswordHash === password) {
+    if (isRowSoftDeleted(rows[i])) continue;
+    const uname = String(rows[i].Username || '').trim().toLowerCase();
+    const uid = String(rows[i].UserID || '').trim().toLowerCase();
+    if (uname === rawUser || uname === alias || uid === rawUser) {
+      const validHash = rows[i].PasswordHash === passHash || rows[i].PasswordHash === password;
+      const validProp = propPass && password === propPass;
+      if (validHash || validProp) {
         matchedUser = rows[i];
         rowIndex = i + 2;
         break;
@@ -1047,19 +1262,35 @@ function handleLogin(payload, actor) {
   }
 
   if (!matchedUser) {
-    return { ok: false, errorCode: 'AUTH-401', message: 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง' };
+    const nextFails = failCount + 1;
+    cache.put(failKey, String(nextFails), 300);
+    const remain = Math.max(0, 5 - nextFails);
+    writeSecurityAuditLog(nextFails >= 5 ? 'LOCKOUT_TRIGGERED' : 'LOGIN_FAIL', { username: rawUser }, 'login', 'DENIED', 'Failed login attempt #' + nextFails);
+    if (nextFails >= 5) {
+      notifyAdminSecurityAlert('LOCKOUT_TRIGGERED', 'Account locked for 5m after 5 failed attempts: ' + rawUser);
+    }
+    return {
+      ok: false,
+      errorCode: 'AUTH-401',
+      message: remain > 0
+        ? 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง (เหลือโอกาสอีก ' + remain + ' ครั้ง)'
+        : 'กรอกรหัสผ่านผิดครบ 5 ครั้ง บัญชีถูกล็อกชั่วคราว 5 นาที'
+    };
   }
 
-  if (matchedUser.Status !== 'Active') {
+  if (matchedUser.Status && matchedUser.Status !== 'Active') {
     return { ok: false, errorCode: 'AUTH-403', message: 'บัญชีนี้ถูกระงับการใช้งาน กรุณาติดต่อ Admin' };
   }
 
+  cache.remove(failKey);
   const now = formatISO(new Date());
-  sheet.getRange(rowIndex, 13).setValue(now);
+  sheet.getRange(rowIndex, 13, 1, 1).setValues([[now]]);
 
-  const sessionToken = Utilities.base64EncodeWebSafe(matchedUser.UserID + '|' + now + '|' + Utilities.getUuid());
-  delete matchedUser.PasswordHash;
-  return { ok: true, user: matchedUser, token: sessionToken };
+  const sessionToken = issueSignedSessionToken(matchedUser);
+
+  const safeUser = Object.assign({}, matchedUser);
+  delete safeUser.PasswordHash;
+  return { ok: true, user: safeUser, token: sessionToken };
 }
 
 function handleAdminManageUser(payload, actor) {
@@ -1089,8 +1320,49 @@ function handleAdminManageUser(payload, actor) {
         userData.Phone || '-', userData.Status || 'Active',
         now, operatorStamp, now, operatorStamp, '-'
       ];
-      sheet.appendRow(newRow);
+      sheet.appendRow(sanitizeRowValues(newRow));
+      writeSecurityAuditLog('ROLE_CHANGE', actor, 'adminManageUser', 'CREATE', 'Created user ' + newUserId + ' role=' + userData.RoleLevel);
       return { ok: true, userId: newUserId, recordedBy: operatorStamp, recordedAt: now };
+    } else if (mode === 'delete') {
+      const targetUserId = String(payload.userId || userData.UserID || '').trim();
+      const targetUsername = String(payload.username || userData.Username || '').trim().toLowerCase();
+      if (!targetUserId && !targetUsername) throw new Error('ไม่ระบุรหัสผู้ใช้หรือชื่อผู้ใช้ที่ต้องการลบ');
+      if (targetUserId === 'USR-2026-0001' || targetUsername === 'admin') {
+        throw new Error('ไม่อนุญาตให้ลบบัญชีผู้ดูแลระบบหลัก (Super Admin USR-2026-0001)');
+      }
+      if (targetUserId === actor.userId) {
+        throw new Error('ไม่อนุญาตให้ลบบัญชีของตนเองที่กำลังเข้าสู่ระบบอยู่');
+      }
+
+      let deletedCount = 0;
+      let lastRemovedName = '';
+      // Loop backwards from bottom to top so deleting rows does not corrupt subsequent row indices
+      for (let i = rows.length - 1; i >= 0; i--) {
+        const rowUid = String(rows[i].UserID || '').trim();
+        const rowUname = String(rows[i].Username || '').trim().toLowerCase();
+        const match = (targetUserId && rowUid === targetUserId) || (targetUsername && rowUname === targetUsername);
+        if (match) {
+          lastRemovedName = rows[i].FullName || rowUname;
+          softDeleteRow(sheet, i + 2, actor);
+          deletedCount++;
+        }
+      }
+
+      if (deletedCount > 0) {
+        writeAuditLog({
+          userId: actor.userId,
+          operatorName: actor.fullName,
+          roleLevel: actor.roleLevel,
+          action: 'DELETE_USER',
+          targetId: targetUserId || targetUsername,
+          docVersion: '-',
+          details: 'ลบบัญชีผู้ใช้งาน ' + (targetUserId || targetUsername) + ' (' + lastRemovedName + ') ออกจาก Google Sheets สำเร็จ รวม ' + deletedCount + ' แถว',
+          beforeState: 'ACTIVE',
+          afterState: 'DELETED'
+        });
+        return { ok: true, userId: targetUserId, deletedCount: deletedCount, message: 'ลบบัญชีผู้ใช้ ' + (targetUserId || targetUsername) + ' สำเร็จ (' + deletedCount + ' รายการ)' };
+      }
+      throw new Error('ไม่พบข้อมูลผู้ใช้ ' + (targetUserId || targetUsername) + ' ในระบบ Google Sheets');
     } else {
       const targetUserId = userData.UserID;
       for (let i = 0; i < rows.length; i++) {
@@ -1160,11 +1432,7 @@ function handleExecutiveApprove(payload, actor) {
         if ((memoId && memos[i].MemoID === memoId) || (taskId && memos[i].TaskID === taskId)) {
           const r = i + 2;
           if (!targetTaskId) targetTaskId = memos[i].TaskID;
-          memoSheet.getRange(r, 14).setValue(actor.userId);
-          memoSheet.getRange(r, 15).setValue(actor.fullName);
-          memoSheet.getRange(r, 16).setValue(now);
-          memoSheet.getRange(r, 17).setValue(memoStatus);
-          memoSheet.getRange(r, 18).setValue(comment);
+          memoSheet.getRange(r, 14, 1, 5).setValues([[actor.userId, actor.fullName, now, memoStatus, comment]]);
           break;
         }
       }
@@ -1175,9 +1443,8 @@ function handleExecutiveApprove(payload, actor) {
       const tasks = sheetToObjects(taskSheet);
       for (let j = 0; j < tasks.length; j++) {
         if (tasks[j].TaskID === targetTaskId || tasks[j].TaskID === taskId) {
-          taskSheet.getRange(j + 2, 12).setValue(newTaskStatus);
-          taskSheet.getRange(j + 2, 23).setValue(now);
-          taskSheet.getRange(j + 2, 24).setValue(operatorStamp);
+          taskSheet.getRange(j + 2, 12, 1, 1).setValues([[newTaskStatus]]);
+          taskSheet.getRange(j + 2, 23, 1, 2).setValues([[now, operatorStamp]]);
           break;
         }
       }
@@ -1196,6 +1463,21 @@ function handleExecutiveApprove(payload, actor) {
       clientInfo: actor.clientInfo || '',
       status: 'SUCCESS'
     });
+
+    // Hook: LINE Notification on Executive Decision
+    try {
+      const execDecisionIcon = (newTaskStatus === 'Approved') ? '✅ [อนุมัติงบประมาณเรียบร้อย]' :
+        (newTaskStatus === 'Closed' ? '🏁 [ผู้บริหารตรวจรับและปิดงานสมบูรณ์]' : '⚠️ [ใบงานถูกส่งกลับ/แก้ไข]');
+      const lineMsg = execDecisionIcon + '\n' +
+        'รหัสเอกสาร: ' + (targetTaskId || memoId) + '\n' +
+        'สถานะผลการพิจารณา: ' + newTaskStatus + '\n' +
+        'ผู้พิจารณา: ' + actor.fullName + ' (ระดับ 3 ผู้บริหาร)\n' +
+        'ความเห็น/คำสั่งการ: ' + comment + '\n' +
+        'เวลา: ' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'dd/MM/yyyy HH:mm:ss');
+      sendLineNotification(lineMsg);
+    } catch (eLine2) {
+      Logger.log('Line notify on exec approve failed: ' + eLine2);
+    }
 
     return { ok: true, taskId: targetTaskId, memoId: memoId, decision: newTaskStatus, approvedAt: now };
   } finally {
@@ -1216,7 +1498,7 @@ function handleDeleteTask(payload, actor) {
     let deletedTask = false;
     for (let i = data.length - 1; i >= 1; i--) {
       if (String(data[i][0]).trim() === taskId) {
-        taskSheet.deleteRow(i + 1);
+        softDeleteRow(taskSheet, i + 1, actor);
         deletedTask = true;
         break;
       }
@@ -1228,7 +1510,7 @@ function handleDeleteTask(payload, actor) {
       const memoData = memoSheet.getDataRange().getValues();
       for (let j = memoData.length - 1; j >= 1; j--) {
         if (String(memoData[j][1]).trim() === taskId || String(memoData[j][0]).trim() === taskId) {
-          memoSheet.deleteRow(j + 1);
+          softDeleteRow(memoSheet, j + 1, actor);
         }
       }
     }
@@ -1239,7 +1521,7 @@ function handleDeleteTask(payload, actor) {
       const revData = revSheet.getDataRange().getValues();
       for (let k = revData.length - 1; k >= 1; k--) {
         if (String(revData[k][0]).trim() === taskId) {
-          revSheet.deleteRow(k + 1);
+          softDeleteRow(revSheet, k + 1, actor);
         }
       }
     }
@@ -1294,21 +1576,16 @@ function saveBase64ToDriveFolder(taskId, tag, base64DataUrl) {
   const yearFolder = getOrCreateSubfolder(uploadsFolder, yearStr);
   const taskFolder = getOrCreateSubfolder(yearFolder, taskId);
 
-  let mimeType = 'image/jpeg';
-  let base64Clean = base64DataUrl;
-  if (base64DataUrl.indexOf(',') !== -1) {
-    const parts = base64DataUrl.split(',');
-    base64Clean = parts[1];
-  }
-
-  const decoded = Utilities.base64Decode(base64Clean);
   const stamp = Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyyMMdd_HHmmss');
   const fileName = taskId + '_' + tag + '_' + stamp + '.jpg';
+  const validated = validateUploadFile(base64DataUrl, fileName);
+  const mimeType = validated.mimeType;
+  const decoded = Utilities.base64Decode(validated.base64Body);
   const blob = Utilities.newBlob(decoded, mimeType, fileName);
   const file = taskFolder.createFile(blob);
   try {
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-  } catch (_) {}
+  } catch (_) { Logger.log('Non-fatal error caught: ' + _); }
 
   return {
     fileId: file.getId(),
@@ -1436,5 +1713,779 @@ function formatISO(dateObj) {
 }
 
 function jsonResponse(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+  const payload = Object.assign({}, obj || {});
+  if (typeof payload.code === 'undefined') {
+    payload.code = payload.ok ? 'OK' : (payload.errorCode || 'ERR_INTERNAL');
+  }
+  payload.meta = Object.assign({
+    appVersion: CONFIG.VERSION,
+    releaseDate: CONFIG.RELEASE_DATE,
+    entityId: CONFIG.ENTITY_ID,
+    timestamp: formatISO(new Date())
+  }, payload.meta || {});
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+/**
+ * ============================================================================
+ * PILOT PROJECTS & MILESTONE CONTRACT WORKFLOW ENGINE
+ * ============================================================================
+ */
+
+function handleSavePilotProject(payload, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const role = Number(actor.roleLevel || 1);
+    // Role 2.5 (Accounting), Role 3 (Admin / Executive) can create or update
+    if (role < 2.5) {
+      throw new Error('เฉพาะฝ่ายบัญชี (ระดับ 2.5) หรือผู้บริหาร/Admin (ระดับ 3) เท่านั้นที่จัดการข้อมูลสัญญาและโครงการได้');
+    }
+
+    const ss = getSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEETS.PROJECTS);
+    const rows = sheetToObjects(sheet);
+    const p = payload.project || {};
+    const now = formatISO(new Date());
+    const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
+
+    let projectId = p.ProjectID;
+    let existingIndex = -1;
+    let beforeObj = null;
+
+    if (projectId) {
+      for (let i = 0; i < rows.length; i++) {
+        if (rows[i].ProjectID === projectId) {
+          existingIndex = i + 2;
+          beforeObj = rows[i];
+          break;
+        }
+      }
+    }
+
+    if (existingIndex !== -1 && beforeObj) {
+      // Update existing project
+      const newVersion = incrementDocVersion(beforeObj.DocVersion);
+      const updatedRow = [
+        beforeObj.ProjectID,
+        newVersion,
+        p.ContractNo || beforeObj.ContractNo,
+        p.ContractTitle || beforeObj.ContractTitle,
+        p.Category || beforeObj.Category || 'ปรับปรุงอาคาร',
+        p.Location || beforeObj.Location || 'ทั่วไป',
+        p.ContractorName || beforeObj.ContractorName,
+        p.ContractorPhone || beforeObj.ContractorPhone || '-',
+        Number(p.TotalBudget || beforeObj.TotalBudget || 0),
+        Number(p.RetentionPercent !== undefined ? p.RetentionPercent : (beforeObj.RetentionPercent || 5)),
+        Number(p.RetentionAmount !== undefined ? p.RetentionAmount : (beforeObj.RetentionAmount || 0)),
+        p.PaymentMode || beforeObj.PaymentMode || 'MILESTONE_INSTALLMENTS',
+        p.StartDate || beforeObj.StartDate || '',
+        p.EndDate || beforeObj.EndDate || '',
+        Number(p.WarrantyMonths || beforeObj.WarrantyMonths || 12),
+        p.ContractFileURL || beforeObj.ContractFileURL || '',
+        p.Status || beforeObj.Status || 'In Progress',
+        beforeObj.CreatedAt,
+        beforeObj.CreatedBy,
+        now,
+        operatorStamp
+      ];
+      sheet.getRange(existingIndex, 1, 1, updatedRow.length).setValues([updatedRow]);
+
+      writeAuditLog({
+        userId: actor.userId,
+        operatorName: actor.fullName,
+        roleLevel: actor.roleLevel,
+        action: 'UPDATE_PILOT_PROJECT',
+        targetId: projectId,
+        docVersion: newVersion,
+        details: 'แก้ไขข้อมูลโครงการ/สัญญา ' + projectId + ' โดย ' + operatorStamp,
+        beforeState: JSON.stringify(beforeObj),
+        afterState: JSON.stringify(p)
+      });
+
+      return { ok: true, projectId: projectId, version: newVersion, message: 'บันทึกการแก้ไขโครงการเรียบร้อย' };
+    } else {
+      // Create new project
+      const prefix = 'PRJ-' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy');
+      projectId = generateUniqueDocId(CONFIG.SHEETS.PROJECTS, 1, prefix);
+      const newRow = [
+        projectId,
+        'v1.0',
+        p.ContractNo || ('CNT-' + Date.now().toString(36).toUpperCase()),
+        p.ContractTitle || 'โครงการปรับปรุงงานระบบและอาคาร',
+        p.Category || 'ปรับปรุงอาคาร',
+        p.Location || 'พื้นที่โครงการ',
+        p.ContractorName || 'ผู้รับเหมาโครงการ',
+        p.ContractorPhone || '-',
+        Number(p.TotalBudget || 0),
+        Number(p.RetentionPercent !== undefined ? p.RetentionPercent : 5),
+        Number(p.RetentionAmount || 0),
+        p.PaymentMode || 'MILESTONE_INSTALLMENTS',
+        p.StartDate || Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'yyyy-MM-dd'),
+        p.EndDate || '',
+        Number(p.WarrantyMonths || 12),
+        p.ContractFileURL || '',
+        p.Status || 'Contract Signed',
+        now,
+        operatorStamp,
+        now,
+        operatorStamp
+      ];
+      sheet.appendRow(newRow);
+
+      writeAuditLog({
+        userId: actor.userId,
+        operatorName: actor.fullName,
+        roleLevel: actor.roleLevel,
+        action: 'CREATE_PILOT_PROJECT',
+        targetId: projectId,
+        docVersion: 'v1.0',
+        details: 'สร้างโครงการนำร่องใหม่ ' + projectId + ' สัญญา: ' + (p.ContractNo || '-') + ' วงเงิน ฿' + Number(p.TotalBudget || 0),
+        beforeState: 'NONE',
+        afterState: JSON.stringify(p)
+      });
+
+      return { ok: true, projectId: projectId, version: 'v1.0', message: 'สร้างโครงการใหม่สำเร็จ' };
+    }
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleDeletePilotProject(payload, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    if (Number(actor.roleLevel || 1) < 3) {
+      throw new Error('เฉพาะ Admin หรือผู้บริหาร (ระดับ 3) เท่านั้นที่สามารถลบโครงการได้');
+    }
+    const ss = getSpreadsheet();
+    const prjSheet = ss.getSheetByName(CONFIG.SHEETS.PROJECTS);
+    const msSheet = ss.getSheetByName(CONFIG.SHEETS.MILESTONES);
+    const projectId = payload.projectId;
+    if (!projectId) throw new Error('ไม่ระบุรหัสโครงการที่ต้องการลบ');
+
+    const prjRows = sheetToObjects(prjSheet);
+    for (let i = prjRows.length - 1; i >= 0; i--) {
+      if (prjRows[i].ProjectID === projectId) {
+        softDeleteRow(prjSheet, i + 2, actor);
+      }
+    }
+
+    if (msSheet) {
+      const msRows = sheetToObjects(msSheet);
+      for (let j = msRows.length - 1; j >= 0; j--) {
+        if (msRows[j].ProjectID === projectId) {
+          softDeleteRow(msSheet, j + 2, actor);
+        }
+      }
+    }
+
+    writeAuditLog({
+      userId: actor.userId,
+      operatorName: actor.fullName,
+      roleLevel: actor.roleLevel,
+      action: 'DELETE_PILOT_PROJECT',
+      targetId: projectId,
+      docVersion: '-',
+      details: 'ลบโครงการ ' + projectId + ' และงวดงานที่เกี่ยวข้องทั้งหมดออกจากระบบ',
+      beforeState: 'ACTIVE',
+      afterState: 'DELETED'
+    });
+
+    return { ok: true, projectId: projectId, message: 'ลบโครงการเรียบร้อยแล้ว' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleSaveProjectMilestones(payload, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const role = Number(actor.roleLevel || 1);
+    if (role < 2.5) {
+      throw new Error('เฉพาะฝ่ายบัญชี (ระดับ 2.5) หรือผู้บริหาร/Admin (ระดับ 3) เท่านั้นที่กำหนดงวดงานได้');
+    }
+
+    const ss = getSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEETS.MILESTONES);
+    const projectId = payload.projectId;
+    const milestones = payload.milestones || [];
+    const now = formatISO(new Date());
+    const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
+
+    if (!projectId) throw new Error('ไม่ระบุ ProjectID สำหรับงวดงาน');
+
+    // Remove existing milestones for this project to rewrite cleanly
+    const existing = sheetToObjects(sheet);
+    for (let i = existing.length - 1; i >= 0; i--) {
+      if (existing[i].ProjectID === projectId) {
+        softDeleteRow(sheet, i + 2, actor);
+      }
+    }
+
+    // Append new milestone rows
+    milestones.forEach(function(m, idx) {
+      const msId = m.MilestoneID || (projectId + '-MS' + String(idx + 1).padStart(2, '0'));
+      const row = [
+        msId,
+        projectId,
+        Number(m.MilestoneNo || (idx + 1)),
+        m.MilestoneTitle || ('งวดที่ ' + (idx + 1)),
+        m.Description || '',
+        Number(m.Percentage || 0),
+        Number(m.Amount || 0),
+        Number(m.RetentionDeducted || 0),
+        Number(m.NetPayable || 0),
+        m.DueDate || '',
+        m.WorkStatus || 'Pending',
+        m.PaymentStatus || 'Unpaid',
+        m.InspectionDate || '',
+        m.InspectorName || '',
+        m.InspectorNotes || '',
+        typeof m.InspectionPhotosJSON === 'string' ? m.InspectionPhotosJSON : JSON.stringify(m.InspectionPhotos || []),
+        m.PaymentDate || '',
+        m.PaidBy || '',
+        m.PaymentSlipURL || '',
+        m.PaymentVoucherNo || '',
+        now,
+        operatorStamp
+      ];
+      sheet.appendRow(row);
+    });
+
+    writeAuditLog({
+      userId: actor.userId,
+      operatorName: actor.fullName,
+      roleLevel: actor.roleLevel,
+      action: 'UPDATE_PROJECT_MILESTONES',
+      targetId: projectId,
+      docVersion: '-',
+      details: 'บันทึกงวดงานโครงการ ' + projectId + ' รวม ' + milestones.length + ' งวดงาน',
+      beforeState: 'PREVIOUS_MILESTONES',
+      afterState: JSON.stringify(milestones)
+    });
+
+    return { ok: true, projectId: projectId, count: milestones.length, message: 'บันทึกงวดงาน ' + milestones.length + ' งวดสำเร็จ' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handleInspectMilestone(payload, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const role = Number(actor.roleLevel || 1);
+    if (role < 2) {
+      throw new Error('เฉพาะวิศวกรผู้ควบคุมงาน (ระดับ 2) หรือผู้บริหาร (ระดับ 3) เท่านั้นที่ตรวจรับงานได้');
+    }
+
+    const ss = getSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEETS.MILESTONES);
+    const rows = sheetToObjects(sheet);
+    const msId = payload.milestoneId;
+    const insp = payload.inspection || {};
+    const now = formatISO(new Date());
+    const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
+
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].MilestoneID === msId) {
+        const r = rows[i];
+        const updatedRow = [
+          r.MilestoneID,
+          r.ProjectID,
+          r.MilestoneNo,
+          r.MilestoneTitle,
+          r.Description,
+          r.Percentage,
+          r.Amount,
+          r.RetentionDeducted,
+          r.NetPayable,
+          r.DueDate,
+          insp.WorkStatus || 'Inspected & Approved',
+          insp.WorkStatus === 'Inspected & Approved' ? 'Pending Executive Approval' : 'Unpaid',
+          insp.InspectionDate || now,
+          insp.InspectorName || actor.fullName,
+          insp.InspectorNotes || '',
+          typeof insp.InspectionPhotosJSON === 'string' ? insp.InspectionPhotosJSON : JSON.stringify(insp.InspectionPhotos || []),
+          r.PaymentDate || '',
+          r.PaidBy || '',
+          r.PaymentSlipURL || '',
+          r.PaymentVoucherNo || '',
+          now,
+          operatorStamp
+        ];
+        sheet.getRange(i + 2, 1, 1, updatedRow.length).setValues([updatedRow]);
+
+        writeAuditLog({
+          userId: actor.userId,
+          operatorName: actor.fullName,
+          roleLevel: actor.roleLevel,
+          action: 'INSPECT_MILESTONE',
+          targetId: msId,
+          docVersion: '-',
+          details: 'ตรวจรับงวดงาน ' + msId + ' ผล: ' + (insp.WorkStatus || 'ผ่านการตรวจรับ'),
+          beforeState: r.WorkStatus,
+          afterState: insp.WorkStatus || 'Inspected & Approved'
+        });
+
+        // Hook: LINE Notification on Milestone Inspection (Notify Accounting)
+        try {
+          const lineMsg = '🏗️ [ตรวจรับงวดงานโครงการเรียบร้อย]\n' +
+            'รหัสงวดงาน: ' + msId + ' (โครงการ: ' + r.ProjectID + ')\n' +
+            'ชื่องวดงาน: ' + r.MilestoneTitle + '\n' +
+            'ผลการตรวจรับ: ' + (insp.WorkStatus || 'ผ่านการตรวจรับ') + '\n' +
+            'ยอดเบิกจ่ายสุทธิ: ' + Number(r.NetPayable || 0).toLocaleString() + ' บาท\n' +
+            'ผู้ตรวจรับ: ' + actor.fullName + '\n' +
+            '📢 แจ้งฝ่ายบัญชีและการเงิน: สามารถเข้าสู่ระบบเพื่อดำเนินการสั่งจ่ายได้';
+          sendLineNotification(lineMsg);
+        } catch (eLine3) {
+          Logger.log('Line notify on milestone inspect failed: ' + eLine3);
+        }
+
+        return { ok: true, milestoneId: msId, message: 'บันทึกการตรวจรับงวดงานสำเร็จ' };
+      }
+    }
+    throw new Error('ไม่พบรหัสงวดงาน ' + msId);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function handlePayoutMilestone(payload, actor) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const role = Number(actor.roleLevel || 1);
+    if (role < 2.5) {
+      throw new Error('เฉพาะฝ่ายบัญชี (ระดับ 2.5) หรือผู้บริหาร/Admin (ระดับ 3) เท่านั้นที่สั่งจ่ายเงินงวดได้');
+    }
+
+    const ss = getSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEETS.MILESTONES);
+    const rows = sheetToObjects(sheet);
+    const msId = payload.milestoneId;
+    const payout = payload.payout || {};
+    const now = formatISO(new Date());
+    const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
+
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i].MilestoneID === msId) {
+        const r = rows[i];
+        if (r.WorkStatus !== 'Inspected & Approved') {
+          throw new Error('ไม่สามารถสั่งจ่ายได้: งวดงานยังไม่ผ่านการตรวจรับจากวิศวกรผู้ควบคุมงาน (3-Way Match Failed)');
+        }
+
+        const updatedRow = [
+          r.MilestoneID,
+          r.ProjectID,
+          r.MilestoneNo,
+          r.MilestoneTitle,
+          r.Description,
+          r.Percentage,
+          r.Amount,
+          r.RetentionDeducted,
+          r.NetPayable,
+          r.DueDate,
+          r.WorkStatus,
+          'Paid',
+          r.InspectionDate,
+          r.InspectorName,
+          r.InspectorNotes,
+          r.InspectionPhotosJSON,
+          payout.PaymentDate || now,
+          payout.PaidBy || operatorStamp,
+          payout.PaymentSlipURL || '',
+          payout.PaymentVoucherNo || ('PV-' + Date.now().toString(36).toUpperCase()),
+          now,
+          operatorStamp
+        ];
+        sheet.getRange(i + 2, 1, 1, updatedRow.length).setValues([updatedRow]);
+
+        writeAuditLog({
+          userId: actor.userId,
+          operatorName: actor.fullName,
+          roleLevel: actor.roleLevel,
+          action: 'PAYOUT_MILESTONE',
+          targetId: msId,
+          docVersion: '-',
+          details: 'จ่ายเงินงวดงาน ' + msId + ' ยอดสุทธิ ฿' + Number(r.NetPayable || 0) + ' เลขที่ใบสำคัญ: ' + (payout.PaymentVoucherNo || '-'),
+          beforeState: r.PaymentStatus,
+          afterState: 'Paid'
+        });
+
+        return { ok: true, milestoneId: msId, message: 'บันทึกการสั่งจ่ายและแนบสลิปสำเร็จ' };
+      }
+    }
+    throw new Error('ไม่พบรหัสงวดงาน ' + msId);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+
+/**
+ * ============================================================================
+ * LINE MESSAGING API NOTIFICATION ENGINE (v2.9.4-ENT)
+ * Endpoint: https://api.line.me/v2/bot/message/push
+ * ============================================================================
+ */
+
+function getSystemSetting(key, defaultValue) {
+  try {
+    const ss = getSpreadsheet();
+    const sheet = ss.getSheetByName(CONFIG.SHEETS.SETTINGS);
+    if (sheet) {
+      const rows = sheetToObjects(sheet);
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (rows[i].SettingKey === key && rows[i].SettingValue) {
+          return String(rows[i].SettingValue).trim();
+        }
+      }
+    }
+  } catch (e) {
+    Logger.log('getSystemSetting sheet error: ' + e);
+  }
+  try {
+    const prop = PropertiesService.getScriptProperties().getProperty(key);
+    if (prop) return String(prop).trim();
+  } catch (_) { Logger.log('Non-fatal error caught: ' + _); }
+  return defaultValue || '';
+}
+
+function sendLineNotification(messageText, customToken, customTargetId) {
+  try {
+    const token = (customToken && String(customToken).trim()) ? String(customToken).trim() : getSystemSetting('lineToken', '');
+    const targetId = (customTargetId && String(customTargetId).trim()) ? String(customTargetId).trim() : getSystemSetting('lineTargetId', '');
+
+    if (!token || !targetId) {
+      Logger.log('LINE Push Notification skipped: lineToken or lineTargetId is not configured.');
+      return { ok: false, skipped: true, reason: 'LINE token or targetId is empty' };
+    }
+
+    const url = 'https://api.line.me/v2/bot/message/push';
+    const payload = {
+      to: targetId,
+      messages: [
+        {
+          type: 'text',
+          text: messageText
+        }
+      ]
+    };
+
+    const options = {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        'Authorization': 'Bearer ' + token
+      },
+      payload: JSON.stringify(payload),
+      muteHttpExceptions: true
+    };
+
+    const response = UrlFetchApp.fetch(url, options);
+    const respCode = response.getResponseCode();
+    const respText = response.getContentText();
+
+    if (respCode >= 200 && respCode < 300) {
+      Logger.log('LINE Push Success: ' + respCode);
+      return { ok: true, status: respCode, response: respText };
+    } else {
+      Logger.log('LINE Push API Error (' + respCode + '): ' + respText);
+      return { ok: false, status: respCode, error: respText };
+    }
+  } catch (err) {
+    Logger.log('LINE Push Exception: ' + err.toString());
+    return { ok: false, error: err.toString() };
+  }
+}
+
+function handleTestLineNotification(payload, actor) {
+  const customToken = (payload && payload.token) || '';
+  const customTargetId = (payload && payload.targetId) || '';
+  const testMsg = '🔔 [FMMS Test Alert v2.9.4-ENT]\n' +
+    '✅ ระบบแจ้งเตือนผ่าน LINE ทำงานสมบูรณ์!\n' +
+    '📅 เวลา: ' + Utilities.formatDate(new Date(), CONFIG.TIMEZONE, 'dd/MM/yyyy HH:mm:ss') + '\n' +
+    '👤 ผู้ทดสอบ: ' + actor.fullName + ' (' + actor.userId + ')\n' +
+    '🏢 ฐานข้อมูล: ' + CONFIG.SYSTEM_NAME + ' (' + CONFIG.VERSION + ')';
+
+  const result = sendLineNotification(testMsg, customToken, customTargetId);
+  if (!result.ok && !result.skipped) {
+    throw new Error('LINE API Error (' + result.status + '): ' + (result.error || 'ส่งข้อความไม่สำเร็จ'));
+  }
+  if (result.skipped) {
+    throw new Error('กรุณาระบุ Channel Access Token และ Target ID ให้ครบถ้วนก่อนทดสอบ');
+  }
+  return { ok: true, message: 'ส่งข้อความแจ้งเตือนทดสอบไปยัง LINE เรียบร้อยแล้ว' };
+}
+
+
+/**
+ * ============================================================================
+ * MASTER STANDARD v3.0.0 ENGINE:
+ * - pingHealth, ensureDatabaseReadyCached, setupMasterHubDb
+ * - Soft-Delete (is_deleted, deleted_at, deleted_by)
+ * - CacheService Active Presence & Soft Queue Locks ([GAS-PRESENCE-CACHE])
+ * - Auth Logout & Admin resetAuthLockout()
+ * - Safe Idempotent Schema Migration ([DB-MIGRATION-SAFE])
+ * ============================================================================
+ */
+
+function ensureDatabaseReadyCached() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('DB_READY_V3') === '1') return;
+    ensureDatabaseReady();
+    cache.put('DB_READY_V3', '1', 600);
+  } catch (err) {
+    Logger.log('ensureDatabaseReadyCached fallback: ' + err);
+    ensureDatabaseReady();
+  }
+}
+
+function setupMasterHubDb(actor) {
+  ensureDatabaseReady();
+  try { CacheService.getScriptCache().put('DB_READY_V3', '1', 600); } catch (err) { Logger.log('Cache put err: ' + err); }
+  return { ok: true, status: 'healthy', message: 'ตรวจสอบและสร้างตารางที่ขาดหายครบถ้วนแล้ว (Additive Only)' };
+}
+
+function handlePingHealth(startTime) {
+  let sheetOk = false;
+  let driveOk = false;
+  let sheetName = '';
+  let driveName = '';
+  const missingTabs = [];
+
+  try {
+    const ss = getSpreadsheet();
+    sheetName = ss.getName();
+    sheetOk = true;
+    Object.keys(SCHEMAS).forEach(function(tabName) {
+      if (!ss.getSheetByName(tabName)) missingTabs.push(tabName);
+    });
+  } catch (e) {
+    sheetName = 'Error: ' + e.message;
+  }
+
+  try {
+    const folder = getRootDriveFolder();
+    driveName = folder.getName();
+    driveOk = true;
+  } catch (e) {
+    driveName = 'Error: ' + e.message;
+  }
+
+  const healthy = sheetOk && driveOk && missingTabs.length === 0;
+  return {
+    ok: sheetOk && driveOk,
+    code: healthy ? 'OK' : 'NEEDS_SETUP',
+    status: healthy ? 'healthy' : 'needs_setup',
+    sheetReady: sheetOk && missingTabs.length === 0,
+    missingTabs: missingTabs,
+    system: CONFIG.SYSTEM_NAME,
+    version: CONFIG.VERSION,
+    resources: {
+      spreadsheet: { name: sheetName, connected: sheetOk },
+      driveFolder: { name: driveName, connected: driveOk }
+    },
+    latencyMs: new Date().getTime() - startTime,
+    timestamp: formatISO(new Date())
+  };
+}
+
+function isRowSoftDeleted(rowObj) {
+  if (!rowObj) return false;
+  const val = rowObj.is_deleted;
+  return val === true || String(val || '').trim().toUpperCase() === 'TRUE';
+}
+
+function ensureSoftDeleteColumns(sheet) {
+  if (!sheet) return -1;
+  const lastCol = Math.max(sheet.getLastColumn(), 1);
+  const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) { return String(h || '').trim(); });
+  let idx = headers.indexOf('is_deleted');
+  if (idx === -1) {
+    const startCol = lastCol + 1;
+    sheet.getRange(1, startCol, 1, 3).setValues([['is_deleted', 'deleted_at', 'deleted_by']]);
+    return startCol;
+  }
+  return idx + 1;
+}
+
+function softDeleteRow(sheet, rowIndex, actor) {
+  if (!sheet || rowIndex < 2) return;
+  const startCol = ensureSoftDeleteColumns(sheet);
+  if (startCol < 1) return;
+  const now = formatISO(new Date());
+  const by = (actor && actor.userId ? actor.userId : 'SYSTEM') + (actor && actor.fullName ? ' (' + actor.fullName + ')' : '');
+  sheet.getRange(rowIndex, startCol, 1, 3).setValues([[true, now, by]]);
+}
+
+function handleLogout(payload, actor) {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (payload && payload.token) {
+      revokeSessionToken(payload.token);
+    }
+    if (payload && payload.deviceId) {
+      removePresenceEntry(payload.deviceId);
+    }
+  } catch (err) {
+    Logger.log('handleLogout warning: ' + err);
+  }
+  return { ok: true, message: 'ออกจากระบบและยกเลิก Session Token เรียบร้อยแล้ว' };
+}
+
+/**
+ * [PASSCODE-SERVER-ONLY] Admin helper runnable from GAS Editor or Admin API
+ */
+function resetAuthLockout(username) {
+  const cache = CacheService.getScriptCache();
+  const targets = username ? [String(username).trim().toLowerCase()] : ['admin', 'supervisor', 'super1', 'tech01', 'tech1', 'account', 'exec1'];
+  targets.forEach(function(u) { cache.remove('AUTH_FAIL_' + u); });
+  return { ok: true, cleared: targets, message: 'ปลดล็อกบัญชีเรียบร้อยแล้ว' };
+}
+
+function handleResetAuthLockout(payload, actor) {
+  if (Number(actor.roleLevel || 0) < 3) {
+    throw new Error('เฉพาะผู้ดูแลระบบระดับ 3 เท่านั้นที่ปลดล็อกบัญชีได้');
+  }
+  return resetAuthLockout(payload && payload.username);
+}
+
+// [GAS-PRESENCE-CACHE] Multi-user presence & soft locks stored strictly in CacheService
+function handleHeartbeatPresence(payload, actor) {
+  const cache = CacheService.getScriptCache();
+  const key = 'FMMS_PRESENCE_LIST_' + CONFIG.ENTITY_ID;
+  const now = Date.now();
+  let list = [];
+  try {
+    const raw = cache.get(key);
+    if (raw) list = JSON.parse(raw);
+  } catch (err) {
+    Logger.log('Presence parse error: ' + err);
+    list = [];
+  }
+
+  const devId = String((payload && payload.deviceId) || 'DEV-WEB');
+  const active = list.filter(function(item) {
+    return item && item.deviceId !== devId && (now - Number(item.lastSeen || 0) < 180000);
+  });
+
+  if (actor && Number(actor.roleLevel || 0) > 0) {
+    active.push({
+      deviceId: devId,
+      userId: actor.userId,
+      fullName: actor.fullName,
+      roleLevel: Number(actor.roleLevel || 1),
+      lastSeen: now
+    });
+  }
+
+  cache.put(key, JSON.stringify(active), 180);
+  return { ok: true, count: active.length, users: active };
+}
+
+function removePresenceEntry(deviceId) {
+  const cache = CacheService.getScriptCache();
+  const key = 'FMMS_PRESENCE_LIST_' + CONFIG.ENTITY_ID;
+  try {
+    const raw = cache.get(key);
+    if (!raw) return;
+    const list = JSON.parse(raw).filter(function(item) { return item && item.deviceId !== deviceId; });
+    cache.put(key, JSON.stringify(list), 180);
+  } catch (err) {
+    Logger.log('removePresenceEntry error: ' + err);
+  }
+}
+
+function handleAcquireLock(payload, actor) {
+  const targetId = String((payload && payload.targetId) || '').trim();
+  if (!targetId) throw new Error('targetId is required');
+  const cache = CacheService.getScriptCache();
+  const lockKey = 'FMMS_SOFTLOCK_' + CONFIG.ENTITY_ID + '_' + targetId;
+  const raw = cache.get(lockKey);
+
+  if (raw) {
+    try {
+      const existing = JSON.parse(raw);
+      if (existing.userId !== actor.userId) {
+        return { ok: false, code: 'ERR_ITEM_LOCKED', locked: true, lock: existing, message: 'รายการนี้กำลังถูกแก้ไขโดย ' + existing.userName };
+      }
+    } catch (err) {
+      Logger.log('Lock parse error: ' + err);
+    }
+  }
+
+  const newLock = {
+    targetId: targetId,
+    targetType: (payload && payload.targetType) || 'DOCUMENT',
+    targetTitle: (payload && payload.targetTitle) || targetId,
+    userId: actor.userId,
+    userName: actor.fullName,
+    lockedAt: Date.now()
+  };
+  cache.put(lockKey, JSON.stringify(newLock), 300);
+  return { ok: true, locked: false, lock: newLock };
+}
+
+function handleReleaseLock(payload, actor) {
+  const targetId = String((payload && payload.targetId) || '').trim();
+  if (!targetId) return { ok: true };
+  const cache = CacheService.getScriptCache();
+  const lockKey = 'FMMS_SOFTLOCK_' + CONFIG.ENTITY_ID + '_' + targetId;
+  try {
+    const raw = cache.get(lockKey);
+    if (raw) {
+      const existing = JSON.parse(raw);
+      if (existing.userId === actor.userId || Number(actor.roleLevel || 0) >= 3) {
+        cache.remove(lockKey);
+      }
+    }
+  } catch (err) {
+    Logger.log('releaseLock error: ' + err);
+  }
+  return { ok: true, released: targetId };
+}
+
+/**
+ * [DB-MIGRATION-SAFE] Idempotent schema migration with dry-run & auto-backup
+ */
+function migrateSchema(dryRun, actor) {
+  const isDry = dryRun !== false;
+  const ss = getSpreadsheet();
+  const targetTabs = [
+    CONFIG.SHEETS.TASKS,
+    CONFIG.SHEETS.MEMOS,
+    CONFIG.SHEETS.PROJECTS,
+    CONFIG.SHEETS.MILESTONES,
+    CONFIG.SHEETS.USERS
+  ];
+  const plan = [];
+
+  targetTabs.forEach(function(tabName) {
+    const sheet = ss.getSheetByName(tabName);
+    if (!sheet) return;
+    const lastCol = Math.max(sheet.getLastColumn(), 1);
+    const headers = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function(h) { return String(h || '').trim(); });
+    if (headers.indexOf('is_deleted') === -1) {
+      plan.push({ sheet: tabName, action: 'APPEND_COLUMNS', columns: ['is_deleted', 'deleted_at', 'deleted_by'] });
+    }
+  });
+
+  if (isDry || plan.length === 0) {
+    return { ok: true, dryRun: isDry, changesNeeded: plan.length, plan: plan };
+  }
+
+  const backup = handleBackupToDrive({}, actor || { userId: 'SYSTEM', fullName: 'Schema Migration', roleLevel: 3 });
+  plan.forEach(function(item) {
+    ensureSoftDeleteColumns(ss.getSheetByName(item.sheet));
+  });
+
+  return { ok: true, dryRun: false, applied: plan.length, plan: plan, backupFileId: backup.backupFileId };
 }

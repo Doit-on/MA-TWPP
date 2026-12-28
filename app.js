@@ -1,23 +1,27 @@
 /**
  * ============================================================================
  * FMMS ENTERPRISE - CLIENT APPLICATION CONTROLLER (app.js)
- * Facility Maintenance Management System (FMMS Enterprise v2.9.1-ENT)
+ * Facility Maintenance Management System (FMMS Enterprise v3.1.0-ENT)
  * ============================================================================
  * Bound Resources:
- * - Google Sheets (Data MA TWPP): 1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ
- * - Google Drive Root Storage:    1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx
+ * - Google Sheets (Data MA TWPP): Loaded from .env (GOOGLE_SHEET_ID)
+ * - Google Drive Root Storage:    Loaded from .env (GOOGLE_DRIVE_FOLDER_ID)
  * ============================================================================
  */
 
 const FMMS = (function() {
   'use strict';
 
+  const runtimeEnv = (typeof window !== 'undefined' && window.__ENV__) || {};
+
   const DEFAULT_CONFIG = {
-    gasWebAppUrl: 'https://script.google.com/macros/s/AKfycbwfBDxHrVGtMuWjz1FkP0B8eL83jAp66E-JYFvB7EvQs_QjZnXnteLKUspE4dAEGpFM/exec',
-    spreadsheetId: '1o3NRnjg4Rd-Yo8OdwE9A1_G56aEUi18VY_3esqyUGjQ',
-    driveFolderId: '1zOFWOfPT5L1XuLjaXlt-RQ5-zUlkoEpx',
-    orgName: 'ฝ่ายบริหารงานวิศวกรรมและซ่อมบำรุงอาคาร (Data MA TWPP)',
+    gasWebAppUrl: runtimeEnv.GAS_WEBAPP_URL || '',
+    spreadsheetId: runtimeEnv.GOOGLE_SHEET_ID || '',
+    driveFolderId: runtimeEnv.GOOGLE_DRIVE_FOLDER_ID || '',
+    orgName: runtimeEnv.ORG_NAME || 'ฝ่ายบริหารงานวิศวกรรมและซ่อมบำรุงอาคาร (Data MA TWPP)',
     defaultRoleUser: '',
+    lineToken: runtimeEnv.LINE_CHANNEL_ACCESS_TOKEN || '',
+    lineTargetId: runtimeEnv.LINE_TARGET_ID || '',
     lastSavedBy: 'USR-2026-0001 (คุณนิพนธ์ - System Admin)',
     lastSavedAt: '2026-10-26T22:00:00+07:00'
   };
@@ -70,15 +74,15 @@ const FMMS = (function() {
   function init() {
     try {
       const hV = document.getElementById('headerSysVersion');
-      if (hV) hV.textContent = 'v2.9.1-ENT';
+      if (hV) hV.textContent = 'v3.1.0-ENT (2026-12-29)';
       const lV = document.getElementById('landingBuildVer');
-      if (lV) lV.textContent = 'v2.9.1-ENT';
-    } catch (_) {}
+      if (lV) lV.textContent = 'v3.1.0-ENT (2026-12-29)';
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try {
       // Clear legacy permanent deletion blocklist so live Google Sheet records are never suppressed
       localStorage.removeItem(STORAGE_KEYS.DELETED_TASKS);
       state.deletedTaskIds = [];
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try { initDeviceId(); } catch (e) { console.warn('initDeviceId error:', e); }
     try { loadConfig(); } catch (e) { console.warn('loadConfig error:', e); }
     try { loadOrSeedDatabase(); } catch (e) { console.warn('loadOrSeedDatabase error:', e); }
@@ -100,7 +104,7 @@ const FMMS = (function() {
       window.addEventListener('offline', function() {
         updateConnectionUI(false, 0, 'OFFLINE (Local Queue Active)');
       });
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
 
     // Real-Time Auto-sync polling every 8 seconds across all devices
     setInterval(function() {
@@ -133,7 +137,7 @@ const FMMS = (function() {
     if (syncChannel) {
       try {
         syncChannel.postMessage({ action: action, detail: detail, timestamp: Date.now() });
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }
   }
 
@@ -211,10 +215,26 @@ const FMMS = (function() {
     setVal('cfgDriveId', state.config.driveFolderId || DEFAULT_CONFIG.driveFolderId);
     setVal('cfgOrgName', state.config.orgName || DEFAULT_CONFIG.orgName);
     setVal('cfgDefaultRoleUser', state.config.defaultRoleUser || '');
+    setVal('cfgLineToken', state.config.lineToken || '');
+    setVal('cfgLineTargetId', state.config.lineTargetId || '');
     setText('cfgLastSavedBy', state.config.lastSavedBy || DEFAULT_CONFIG.lastSavedBy);
     setText('cfgLastSavedAt', formatThaiDateTime(state.config.lastSavedAt));
     setText('loginSheetIdDisplay', state.config.spreadsheetId);
     setText('loginDriveIdDisplay', state.config.driveFolderId);
+    setText('landingSheetIdDisplay', state.config.spreadsheetId ? (state.config.spreadsheetId.substring(0, 10) + '...') : '-');
+    setText('landingDriveIdDisplay', state.config.driveFolderId ? (state.config.driveFolderId.substring(0, 10) + '...') : '-');
+    const navLink = document.getElementById('navSheetLink');
+    if (navLink && state.config.spreadsheetId) {
+      navLink.href = 'https://docs.google.com/spreadsheets/d/' + state.config.spreadsheetId;
+    }
+    const syncSheetLnk = document.getElementById('cloudSyncSheetLink');
+    if (syncSheetLnk && state.config.spreadsheetId) {
+      syncSheetLnk.href = 'https://docs.google.com/spreadsheets/d/' + state.config.spreadsheetId;
+    }
+    const syncDriveLnk = document.getElementById('cloudSyncDriveLink');
+    if (syncDriveLnk && state.config.driveFolderId) {
+      syncDriveLnk.href = 'https://drive.google.com/drive/folders/' + state.config.driveFolderId;
+    }
   }
 
   function loadOrSeedDatabase() {
@@ -260,7 +280,6 @@ const FMMS = (function() {
         {
           UserID: 'USR-2026-0001',
           Username: 'admin',
-          PasswordPlain: 'admin123',
           FullName: 'คุณนิพนธ์ (Executive & System Admin)',
           RoleLevel: 3,
           Department: 'บริหารจัดการอาคารและวิศวกรรม',
@@ -275,7 +294,6 @@ const FMMS = (function() {
         {
           UserID: 'USR-2026-0002',
           Username: 'supervisor',
-          PasswordPlain: 'sup123',
           FullName: 'วิศวกร พรเทพ ใจดี (Supervisor)',
           RoleLevel: 2,
           Department: 'วิศวกรรมซ่อมบำรุง (MEP Control)',
@@ -290,7 +308,6 @@ const FMMS = (function() {
         {
           UserID: 'USR-2026-0003',
           Username: 'tech01',
-          PasswordPlain: 'tech123',
           FullName: 'นายช่าง สมชาย สายลุย (Contractor)',
           RoleLevel: 1,
           Department: 'ทีมปฏิบัติการภาคสนาม ชุดที่ 1',
@@ -582,7 +599,12 @@ const FMMS = (function() {
 
   function persistDatabase() {
     try {
-      localStorage.setItem(STORAGE_KEYS.DB_STATE, JSON.stringify(state.db));
+      const safeDb = Object.assign({}, state.db, {
+        users: (window.FMMS_CONFIG && window.FMMS_CONFIG.sanitizeUsersForStorage)
+          ? window.FMMS_CONFIG.sanitizeUsersForStorage(state.db.users)
+          : (state.db.users || [])
+      });
+      localStorage.setItem(STORAGE_KEYS.DB_STATE, JSON.stringify(safeDb));
     } catch (e) {
       console.warn('localStorage persist warning (storage quota exceeded, saving lightweight copy):', e);
       try {
@@ -685,9 +707,19 @@ const FMMS = (function() {
 
     if (hasGasUrl) {
       try {
-        const url = state.config.gasWebAppUrl + (state.config.gasWebAppUrl.includes('?') ? '&' : '?') + 'action=ping&t=' + Date.now();
-        const res = await fetch(url, { method: 'GET', mode: 'cors' });
-        const data = await res.json();
+        const url = state.config.gasWebAppUrl + (state.config.gasWebAppUrl.includes('?') ? '&' : '?') + 'action=pingHealth&t=' + Date.now();
+        const ctrl = new AbortController();
+        const tid = setTimeout(function() { ctrl.abort(); }, 25000);
+        const res = await fetch(url, { method: 'GET', mode: 'cors', signal: ctrl.signal });
+        clearTimeout(tid);
+        const data = (window.FMMS_SYNC_GUARD && window.FMMS_SYNC_GUARD.parseGasResponseSafe)
+          ? await window.FMMS_SYNC_GUARD.parseGasResponseSafe(res)
+          : await res.json();
+        if (data && data.code === 'ERR_GAS_ACCESS_DENIED') {
+          updateConnectionUI(false, 0, 'ERR_GAS_ACCESS_DENIED', 'red');
+          if (showNotification) showToast('ERR_GAS_ACCESS_DENIED', data.message, 'error');
+          return;
+        }
         const latency = Math.round(performance.now() - t0);
 
         if (data && data.ok) {
@@ -742,10 +774,19 @@ const FMMS = (function() {
       }
       return;
     }
+    if (window.FMMS_UI_STATES && (!state.db.tasks || state.db.tasks.length === 0)) {
+      window.FMMS_UI_STATES.renderTableSkeleton('supTasksTableBody', 6, 4);
+      window.FMMS_UI_STATES.renderTableSkeleton('execPendingTableBody', 6, 3);
+    }
     try {
       const url = state.config.gasWebAppUrl + (state.config.gasWebAppUrl.includes('?') ? '&' : '?') + 'action=bootstrap&t=' + Date.now();
-      const res = await fetch(url);
-      const json = await res.json();
+      const ctrl = new AbortController();
+      const tid = setTimeout(function() { ctrl.abort(); }, 30000);
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(tid);
+      const json = (window.FMMS_SYNC_GUARD && window.FMMS_SYNC_GUARD.parseGasResponseSafe)
+        ? await window.FMMS_SYNC_GUARD.parseGasResponseSafe(res)
+        : await res.json();
       if (json && json.ok && json.data) {
         // 1. SMART MERGE FOR TASKS: Google Sheets is Master Truth, preserve local unsynced tasks
         if (json.data.tasks && json.data.tasks.length > 0) {
@@ -836,6 +877,7 @@ const FMMS = (function() {
         persistDatabase();
         renderAllViews();
         updateApprovalAlertBadge();
+        if (window.FMMS_SYNC_GUARD) window.FMMS_SYNC_GUARD.markSyncedNow();
         if (showNotification) {
           showToast('ซิงค์ข้อมูลสำเร็จ', 'ดึงข้อมูลล่าสุดจาก Google Sheets (' + (json.data.tasks?.length || 0) + ' ใบงาน) เรียบร้อยแล้ว', 'success');
         }
@@ -854,25 +896,50 @@ const FMMS = (function() {
 
   async function postToGasBackend(action, payloadObj) {
     if (!state.config.gasWebAppUrl || !state.config.gasWebAppUrl.startsWith('https://script.google.com')) {
-      return { ok: true, localOnly: true };
+      return { ok: false, code: 'ERR_NO_ENDPOINT', message: 'ยังไม่ได้ตั้งค่า Google Apps Script Web App URL' };
     }
+    const readOnlyActions = ['ping', 'pingHealth', 'bootstrap', 'login', 'logout', 'heartbeatPresence', 'acquireLock', 'releaseLock', 'testLineNotification'];
+    const isMutation = readOnlyActions.indexOf(action) === -1;
+    const reqId = (payloadObj && payloadObj.requestId) || ('REQ-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7));
+
     try {
       const actor = getCurrentActor();
-      const body = JSON.stringify({
+      const body = JSON.stringify(Object.assign({
         action: action,
+        entityId: (window.FMMS_CONFIG && window.FMMS_CONFIG.ENTITY_ID) || 'ENT-TWP',
+        requestId: reqId,
+        token: (state.session && state.session.token) || '',
         actor: actor,
-        clientInfo: navigator.userAgent.slice(0, 80),
-        ...payloadObj
-      });
+        clientInfo: navigator.userAgent.slice(0, 80)
+      }, payloadObj || {}));
+
+      const ctrl = new AbortController();
+      const tid = setTimeout(function() { ctrl.abort(); }, 30000);
       const res = await fetch(state.config.gasWebAppUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: body
+        body: body,
+        signal: ctrl.signal
       });
-      return await res.json();
+      clearTimeout(tid);
+
+      const json = (window.FMMS_SYNC_GUARD && window.FMMS_SYNC_GUARD.parseGasResponseSafe)
+        ? await window.FMMS_SYNC_GUARD.parseGasResponseSafe(res)
+        : await res.json();
+
+      if (json && json.ok) {
+        if (isMutation && window.FMMS_SYNC_GUARD) window.FMMS_SYNC_GUARD.markSyncedNow();
+      } else if (isMutation && !(payloadObj && payloadObj._fromQueue) && window.FMMS_SYNC_GUARD) {
+        window.FMMS_SYNC_GUARD.enqueueMutation(action, Object.assign({ requestId: reqId }, payloadObj || {}), (json && json.message) || 'เซิร์ฟเวอร์ปฏิเสธการบันทึก');
+      }
+      return json;
     } catch (err) {
-      console.warn('GAS POST fallback to local persistence:', err);
-      return { ok: false, error: err.message };
+      console.warn('GAS POST network/timeout error:', err);
+      const errMsg = err.name === 'AbortError' ? 'ERR_TIMEOUT: การเชื่อมต่อเกินเวลา 30 วินาที' : (err.message || 'ERR_NETWORK');
+      if (isMutation && !(payloadObj && payloadObj._fromQueue) && window.FMMS_SYNC_GUARD) {
+        window.FMMS_SYNC_GUARD.enqueueMutation(action, Object.assign({ requestId: reqId }, payloadObj || {}), errMsg);
+      }
+      return { ok: false, code: 'ERR_NETWORK', error: errMsg, message: errMsg };
     }
   }
 
@@ -924,7 +991,6 @@ const FMMS = (function() {
       {
         UserID: 'USR-2026-0001',
         Username: 'admin',
-        PasswordPlain: 'admin123',
         FullName: 'คุณนิพนธ์ (Executive & System Admin)',
         RoleLevel: 3,
         Department: 'บริหารจัดการอาคารและวิศวกรรม',
@@ -939,7 +1005,6 @@ const FMMS = (function() {
       {
         UserID: 'USR-2026-0002',
         Username: 'supervisor',
-        PasswordPlain: 'sup123',
         FullName: 'วิศวกร พรเทพ ใจดี (Supervisor)',
         RoleLevel: 2,
         Department: 'วิศวกรรมซ่อมบำรุง (MEP Control)',
@@ -952,9 +1017,22 @@ const FMMS = (function() {
         LastLoginAt: '2026-10-01T09:00:00+07:00'
       },
       {
+        UserID: 'USR-2026-0002',
+        Username: 'Supervisors',
+        FullName: 'กฤษกร ทรัพย์เงิน (Supervisor)',
+        RoleLevel: 2,
+        Department: 'บริหารทรัพย์สิน',
+        Phone: '081-900-1002',
+        Status: 'Active',
+        CreatedAt: '2026-10-01T09:00:00+07:00',
+        CreatedBy: 'SYSTEM_INIT',
+        UpdatedAt: '2026-10-01T09:00:00+07:00',
+        UpdatedBy: 'SYSTEM_INIT',
+        LastLoginAt: '2026-10-01T09:00:00+07:00'
+      },
+      {
         UserID: 'USR-2026-0003',
         Username: 'tech01',
-        PasswordPlain: 'tech123',
         FullName: 'นายช่าง สมชาย สายลุย (Contractor)',
         RoleLevel: 1,
         Department: 'ทีมปฏิบัติการภาคสนาม ชุดที่ 1',
@@ -969,7 +1047,6 @@ const FMMS = (function() {
       {
         UserID: 'USR-2026-0004',
         Username: 'tech1',
-        PasswordPlain: 'tech123',
         FullName: 'นายช่าง สมชาย สายลุย (ช่างเทคนิค)',
         RoleLevel: 1,
         Department: 'ทีมปฏิบัติการภาคสนาม',
@@ -984,7 +1061,6 @@ const FMMS = (function() {
       {
         UserID: 'USR-2026-0005',
         Username: 'super1',
-        PasswordPlain: 'super123',
         FullName: 'วิศวกร พรเทพ ใจดี (ผู้ควบคุมงาน)',
         RoleLevel: 2,
         Department: 'วิศวกรรมซ่อมบำรุง',
@@ -999,8 +1075,35 @@ const FMMS = (function() {
       {
         UserID: 'USR-2026-0006',
         Username: 'exec1',
-        PasswordPlain: 'exec123',
         FullName: 'ผู้บริหารระดับสูง (Executive Director)',
+        RoleLevel: 3,
+        Department: 'ฝ่ายบริหารจัดการอาคาร',
+        Phone: '081-900-1001',
+        Status: 'Active',
+        CreatedAt: '2026-10-01T08:30:00+07:00',
+        CreatedBy: 'SYSTEM_INIT',
+        UpdatedAt: '2026-10-01T08:30:00+07:00',
+        UpdatedBy: 'SYSTEM_INIT',
+        LastLoginAt: '2026-10-01T08:30:00+07:00'
+      },
+      {
+        UserID: 'USR-2026-0007',
+        Username: 'account',
+        FullName: 'ฝ่ายบัญชีและการเงิน (Accounting & Finance)',
+        RoleLevel: 2.5,
+        Department: 'การเงินและบัญชี',
+        Phone: '081-900-1004',
+        Status: 'Active',
+        CreatedAt: '2026-10-01T08:30:00+07:00',
+        CreatedBy: 'SYSTEM_INIT',
+        UpdatedAt: '2026-10-01T08:30:00+07:00',
+        UpdatedBy: 'SYSTEM_INIT',
+        LastLoginAt: '2026-10-01T08:30:00+07:00'
+      },
+      {
+        UserID: 'USR-2026-0003',
+        Username: 'EXEC',
+        FullName: 'Executive (ผู้บริหารระดับสูง)',
         RoleLevel: 3,
         Department: 'ฝ่ายบริหารจัดการอาคาร',
         Phone: '081-900-1001',
@@ -1020,10 +1123,12 @@ const FMMS = (function() {
       if (!exists) {
         state.db.users.push(d);
       } else {
-        if (!exists.PasswordPlain) exists.PasswordPlain = d.PasswordPlain;
+        
         if (!exists.RoleLevel) exists.RoleLevel = d.RoleLevel;
       }
     });
+
+    // [PASSCODE-SERVER-ONLY] Passwords are NEVER stored or auto-populated on client.
   }
 
   function showOverlay(id, displayType) {
@@ -1041,42 +1146,35 @@ const FMMS = (function() {
     el.style.display = 'none';
   }
 
+  function selectRoleForLogin(username) {
+    // Clear any previous session so user MUST authenticate
+    state.session = null;
+    try { localStorage.removeItem(STORAGE_KEYS.SESSION); } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+
+    openLoginModal(username);
+  }
+
+  function quickLogin(username) {
+    selectRoleForLogin(username);
+  }
+
   function fillLoginPreset(username, password) {
-    setVal('loginUsername', username);
-    setVal('loginPassword', password);
+    setVal('loginUsername', username || '');
+    setVal('loginPassword', password || '');
   }
 
-  function quickLogin(username, password) {
-    fillLoginPreset(username, password);
-    handleLoginSubmit();
-  }
-
-  function openLoginModal() {
+  function openLoginModal(prefilledUsername) {
     hideOverlay('landingOverlay');
     showOverlay('authOverlay', 'flex');
 
     const errBox = document.getElementById('loginErrorBox');
     if (errBox) errBox.classList.add('hidden');
 
+    // Never show bypass banner - password is ALWAYS required!
     const sessionBanner = document.getElementById('loginActiveSessionNotice');
     if (sessionBanner) {
-      if (state.session && state.session.userId) {
-        sessionBanner.innerHTML = `
-          <div class="p-2.5 bg-teal-50 border border-teal-200 rounded-lg text-xs text-teal-900 flex items-center justify-between">
-            <div>
-              <div class="font-bold text-teal-800">เข้าใช้งานล่าสุด: ${escapeHtml(state.session.fullName)}</div>
-              <div class="text-[11px] text-teal-600 font-mono">ระดับสิทธิ์ที่ ${state.session.roleLevel} | ${escapeHtml(state.session.userId)}</div>
-            </div>
-            <button type="button" onclick="FMMS.applySessionToUI()" class="bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs px-2.5 py-1.5 rounded shadow cursor-pointer transition">
-              เข้าใช้งานต่อ →
-            </button>
-          </div>
-        `;
-        sessionBanner.classList.remove('hidden');
-      } else {
-        sessionBanner.classList.add('hidden');
-        sessionBanner.innerHTML = '';
-      }
+      sessionBanner.classList.add('hidden');
+      sessionBanner.innerHTML = '';
     }
 
     const passwordInput = document.getElementById('loginPassword');
@@ -1084,15 +1182,24 @@ const FMMS = (function() {
 
     const usernameInput = document.getElementById('loginUsername');
     if (usernameInput) {
-      usernameInput.value = '';
-      setTimeout(function() {
-        try { usernameInput.focus(); } catch (_) {}
-      }, 100);
+      usernameInput.value = prefilledUsername || '';
     }
+
+    setTimeout(function() {
+      try {
+        if (prefilledUsername && passwordInput) {
+          passwordInput.focus();
+        } else if (usernameInput) {
+          usernameInput.focus();
+        }
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+    }, 150);
   }
 
   function enterLoginFromLanding() {
-    openLoginModal();
+    state.session = null;
+    try { localStorage.removeItem(STORAGE_KEYS.SESSION); } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+    openLoginModal('');
   }
 
   function showLandingPage() {
@@ -1100,76 +1207,97 @@ const FMMS = (function() {
     hideOverlay('authOverlay');
   }
 
-  function handleLoginSubmit(e) {
+  async function handleLoginSubmit(e) {
     if (e && e.preventDefault) e.preventDefault();
     const rawUsername = String(getVal('loginUsername') || '').trim();
-    const username = rawUsername.toLowerCase();
     const password = String(getVal('loginPassword') || '').trim();
     const errBox = document.getElementById('loginErrorBox');
+    const submitBtn = document.querySelector('#loginForm button[type="submit"]');
     if (errBox) errBox.classList.add('hidden');
 
-    ensureDefaultUsers();
+    if (!rawUsername) {
+      if (errBox) {
+        errBox.textContent = 'กรุณาระบุชื่อผู้ใช้งาน';
+        errBox.classList.remove('hidden');
+      }
+      return;
+    }
 
-    // Flexible username aliases
-    let alias = username;
-    if (username === 'tech' || username === 'technician') alias = 'tech1';
-    if (username === 'super' || username === 'supervisor') alias = 'super1';
-    if (username === 'exec' || username === 'executive') alias = 'exec1';
-    if (username === 'admin' || username === 'administrator') alias = 'admin';
+    if (!password) {
+      if (errBox) {
+        errBox.textContent = 'กรุณาระบุรหัสผ่านตามที่กำหนด เพื่อความปลอดภัยของระบบ';
+        errBox.classList.remove('hidden');
+      }
+      const pwInput = document.getElementById('loginPassword');
+      if (pwInput) pwInput.focus();
+      return;
+    }
 
-    let user = state.db.users.find(function(u) {
-      const uName = String(u.Username || '').toLowerCase();
-      return uName === username || uName === alias;
-    });
+    if (!state.config.gasWebAppUrl || !state.config.gasWebAppUrl.startsWith('https://script.google.com')) {
+      if (errBox) {
+        errBox.textContent = 'ยังไม่ได้ตั้งค่า Google Apps Script Web App URL สำหรับยืนยันตัวตนฝั่งเซิร์ฟเวอร์';
+        errBox.classList.remove('hidden');
+      }
+      return;
+    }
 
-    // Fallback: If still not found, check UserID (e.g. USR-2026-0001)
-    if (!user) {
-      user = state.db.users.find(function(u) {
-        return String(u.UserID || '').toLowerCase() === username;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.dataset.origHtml = submitBtn.innerHTML;
+      submitBtn.textContent = '⏳ กำลังตรวจสอบสิทธิ์กับเซิร์ฟเวอร์...';
+    }
+
+    try {
+      const authRes = await postToGasBackend('login', {
+        username: rawUsername,
+        password: password
       });
-    }
 
-    const isMatchPreset =
-      ((alias === 'admin') && (password === 'admin123' || password === 'admin' || password === '1234')) ||
-      ((alias === 'exec1') && (password === 'exec123' || password === 'exec' || password === '1234')) ||
-      ((alias === 'super1') && (password === 'super123' || password === 'sup123' || password === 'super' || password === '1234')) ||
-      ((alias === 'tech1' || alias === 'tech01') && (password === 'tech123' || password === 'tech' || password === '1234'));
+      if (!authRes || !authRes.ok || !authRes.user) {
+        const msg = (authRes && authRes.message) || 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง กรุณาลองใหม่อีกครั้ง';
+        if (errBox) {
+          errBox.textContent = msg;
+          errBox.classList.remove('hidden');
+        }
+        const pwInput = document.getElementById('loginPassword');
+        if (pwInput) {
+          pwInput.value = '';
+          pwInput.focus();
+        }
+        recordAuditLog('LOGIN_FAILED', rawUsername || 'UNKNOWN', msg, '-', 'Denied', 'DENIED');
+        return;
+      }
 
-    const isPasswordValid = user && (user.PasswordPlain === password || isMatchPreset || (!user.PasswordPlain) || password === '1234');
+      const user = authRes.user;
+      state.session = {
+        userId: user.UserID,
+        username: user.Username,
+        fullName: user.FullName,
+        roleLevel: Number(user.RoleLevel || 1),
+        department: user.Department || '',
+        token: authRes.token || '',
+        loginAt: getIsoNow()
+      };
 
-    if (!user || !isPasswordValid) {
+      localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(state.session));
+      persistDatabase();
+
+      recordAuditLog('LOGIN', user.UserID, 'เข้าสู่ระบบผ่านเซิร์ฟเวอร์สำเร็จจากอุปกรณ์ ' + state.deviceId, '-', 'Session Active', 'SUCCESS');
+      applySessionToUI();
+      updateLivePresence(true);
+      showToast('ยินดีต้อนรับ ' + user.FullName, 'ยืนยันตัวตนสำเร็จ (ระดับสิทธิ์ ' + user.RoleLevel + ')', 'success');
+      showUserTaskWelcomePopup(user);
+    } catch (err) {
       if (errBox) {
-        errBox.textContent = 'ชื่อผู้ใช้งานหรือรหัสผ่านไม่ถูกต้อง กรุณาเลือกบทบาทจากปุ่มด่วนด้านล่าง หรือตรวจสอบชื่อผู้ใช้';
+        errBox.textContent = 'ไม่สามารถติดต่อเซิร์ฟเวอร์ยืนยันตัวตนได้: ' + (err.message || String(err));
         errBox.classList.remove('hidden');
       }
-      recordAuditLog('LOGIN_FAILED', username || 'UNKNOWN', 'พยายามเข้าสู่ระบบไม่สำเร็จ', '-', 'Denied', 'DENIED');
-      return;
-    }
-
-    if (user.Status && user.Status !== 'Active') {
-      if (errBox) {
-        errBox.textContent = 'บัญชีผู้ใช้นี้ถูกระงับสิทธิ์ (Inactive) กรุณาติดต่อ Admin';
-        errBox.classList.remove('hidden');
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        if (submitBtn.dataset.origHtml) submitBtn.innerHTML = submitBtn.dataset.origHtml;
       }
-      return;
     }
-
-    user.LastLoginAt = getIsoNow();
-    state.session = {
-      userId: user.UserID,
-      username: user.Username,
-      fullName: user.FullName,
-      roleLevel: Number(user.RoleLevel),
-      department: user.Department,
-      loginAt: getIsoNow()
-    };
-
-    localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify(state.session));
-    persistDatabase();
-
-    recordAuditLog('LOGIN', user.UserID, 'เข้าสู่ระบบสำเร็จจากอุปกรณ์ ' + state.deviceId, '-', 'Session Active', 'SUCCESS');
-    applySessionToUI();
-    showToast('ยินดีต้อนรับ ' + user.FullName, 'เข้าสู่ระบบในระดับสิทธิ์ที่ ' + user.RoleLevel + ' เรียบร้อยแล้ว', 'success');
   }
 
   function restoreSessionOrShowLogin() {
@@ -1179,7 +1307,7 @@ const FMMS = (function() {
       if (raw) {
         state.session = JSON.parse(raw);
       }
-    } catch (_) {}
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
   }
 
   function applySessionToUI() {
@@ -1275,15 +1403,29 @@ const FMMS = (function() {
     }
   }
 
-  function logout() {
-    if (state.session) {
-      recordAuditLog('LOGOUT', state.session.userId, 'ผู้ใช้งานออกจากระบบ', 'Active', 'Logged Out', 'SUCCESS');
+  function completeLogoutNow() {
+    const prevSession = state.session;
+    if (prevSession) {
+      recordAuditLog('LOGOUT', prevSession.userId, 'ผู้ใช้งานออกจากระบบ', 'Active', 'Logged Out', 'SUCCESS');
+      if (state.activeEditingItem) releaseItemLock(state.activeEditingItem.targetId);
+      postToGasBackend('logout', { token: prevSession.token || '', deviceId: state.deviceId }).catch(function(err) {
+        console.warn('[Logout GAS revoke warning]:', err);
+      });
     }
     state.session = null;
     localStorage.removeItem(STORAGE_KEYS.SESSION);
+    if (window.FMMS_SECURITY) window.FMMS_SECURITY.clearAllClientSessions();
     hideOverlay('authOverlay');
     showLandingPage();
-    showToast('ออกจากระบบแล้ว', 'ระบบกลับสู่หน้าแรก (Landing Page) เรียบร้อยแล้ว', 'info');
+    showToast('ออกจากระบบแล้ว', 'ล้างสิทธิ์และกลับสู่หน้าแรกเรียบร้อยแล้ว', 'info');
+  }
+
+  function logout() {
+    if (window.FMMS_SYNC_GUARD && window.FMMS_SYNC_GUARD.hasUnsynced()) {
+      window.FMMS_SYNC_GUARD.openReminder('logout', null, completeLogoutNow);
+      return;
+    }
+    completeLogoutNow();
   }
 
   function showAccessDeniedModal(currentRole, targetViewKey, reasonText) {
@@ -1365,11 +1507,18 @@ const FMMS = (function() {
   }
 
   function switchView(viewKey) {
-    const role = state.session ? Number(state.session.roleLevel) : 0;
+    // CRITICAL SECURITY GUARD: Unauthenticated users CANNOT access any view without login!
+    if (!state.session || !state.session.userId || Number(state.session.roleLevel) <= 0) {
+      openLoginModal();
+      showToast('กรุณาระบุรหัสผ่าน', 'คุณต้องลงชื่อเข้าใช้ด้วยรหัสผ่านก่อนเข้าใช้งานส่วนนี้', 'warning');
+      return;
+    }
+
+    const role = Number(state.session.roleLevel);
 
     // Strict Access Control Guard with Formal Denial Popup:
     // Level 1: CANNOT access role2, role3, admin
-    if (role === 1 && viewKey !== 'role1') {
+    if (role === 1 && viewKey !== 'role1' && viewKey !== 'pilot') {
       showAccessDeniedModal(
         1,
         viewKey,
@@ -1388,11 +1537,32 @@ const FMMS = (function() {
       return;
     }
 
-    // Level 3: "ส่วนระดับ 3 เห็นได้หมด" - Has complete clearance to switch to ANY view!
+    // Level 2.5 (Accounting): CANNOT access role1 or admin
+    if (role === 2.5 && (viewKey === 'role1' || viewKey === 'admin')) {
+      showAccessDeniedModal(
+        2.5,
+        viewKey,
+        'ฝ่ายบัญชีและการเงิน (ระดับ 2.5) ดูแลส่วนโครงการนำร่อง งวดเงิน และรายงานผู้บริหาร โดยจำกัดสิทธิ์ในส่วนปฏิบัติการช่างและการตั้งค่าระบบ'
+      );
+      return;
+    }
+
+    // Level 3 Only for Admin Settings: ONLY System Admin has clearance!
+    if (viewKey === 'admin' && role !== 3) {
+      showAccessDeniedModal(
+        role,
+        viewKey,
+        'เฉพาะผู้ดูแลระบบและผู้บริหารระดับ 3 เท่านั้นที่มีสิทธิ์เข้าถึงส่วนการตั้งค่าระบบ'
+      );
+      return;
+    }
+
+    // Clearance verified
     state.currentView = viewKey;
     const views = {
       role1: document.getElementById('viewRole1'),
       role2: document.getElementById('viewRole2'),
+      pilot: document.getElementById('viewPilot'),
       role3: document.getElementById('viewRole3'),
       admin: document.getElementById('viewAdmin')
     };
@@ -1412,6 +1582,7 @@ const FMMS = (function() {
     const navBtns = {
       role1: document.getElementById('navBtnRole1'),
       role2: document.getElementById('navBtnRole2'),
+      pilot: document.getElementById('navBtnPilot'),
       role3: document.getElementById('navBtnRole3'),
       admin: document.getElementById('navBtnAdmin')
     };
@@ -1471,7 +1642,7 @@ const FMMS = (function() {
           if (Array.isArray(arr)) {
             return arr.map(normalizeImageUrl).filter(Boolean);
           }
-        } catch (_) {}
+        } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
       }
       if (trimmed.includes('|')) {
         return trimmed.split('|').map(function(s) { return normalizeImageUrl(s.trim()); }).filter(Boolean);
@@ -3051,7 +3222,7 @@ const FMMS = (function() {
     if (stateChanged) {
       try {
         localStorage.setItem(STORAGE_KEYS.DB_STATE, JSON.stringify(state.db));
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }
   }
 
@@ -3629,7 +3800,7 @@ const FMMS = (function() {
       }).join('');
     }
 
-    // FMMS Engineering Performance Scorecard (v2.9.1-ENT)
+    // FMMS Engineering Performance Scorecard (v3.1.0-ENT)
     const totalCount = tasks.length;
     const pmCount = tasks.filter(function(t) { return t.Type === 'PM'; }).length;
     const pmRatio = totalCount > 0 ? Math.round((pmCount / totalCount) * 100) : 65;
@@ -3863,6 +4034,50 @@ const FMMS = (function() {
     updateMemoZoomDisplay();
   }
 
+  function fitMemoToScreen() {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1024;
+    const targetScale = vw < 840 ? Math.max(0.45, Number(((vw - 24) / 794).toFixed(2))) : 1.0;
+    currentMemoZoom = targetScale;
+    updateMemoZoomDisplay();
+  }
+
+  function toggleMemoViewMode() {
+    const paper = document.getElementById('a4PaperContainer');
+    const card = document.getElementById('memoMobileCardView');
+    if (paper && card) {
+      const cardHidden = card.classList.contains('hidden');
+      if (cardHidden) {
+        card.innerHTML = paper.innerHTML;
+        card.classList.remove('hidden');
+        paper.classList.add('hidden');
+      } else {
+        card.classList.add('hidden');
+        paper.classList.remove('hidden');
+      }
+    } else {
+      fitMemoToScreen();
+    }
+  }
+
+  async function handleDeleteCurrentUserFromForm() {
+    const editId = String(getVal('usrEditId') || '').trim();
+    if (!editId) {
+      showToast('ยังไม่ได้เลือกผู้ใช้', 'กรุณาคลิกแก้ไขผู้ใช้จากตารางก่อนลบ', 'warning');
+      return;
+    }
+    if (typeof deleteAdminUser === 'function') {
+      await deleteAdminUser(editId);
+      return;
+    }
+    if (!confirm('ยืนยันการระงับ/ลบผู้ใช้ ' + editId + ' (Soft-Delete)?')) return;
+    await postToGasBackend('adminManageUser', { mode: 'delete', userId: editId });
+    state.db.users = (state.db.users || []).filter(function(u) { return u.UserID !== editId; });
+    persistDatabase();
+    resetAdminUserForm();
+    renderAdminUsersTable();
+    showToast('ลบบัญชีผู้ใช้เรียบร้อย', 'บันทึก Soft-Delete สำหรับ ' + editId + ' แล้ว', 'success');
+  }
+
   function openMemoPrintModal(memoId) {
     const memo = state.db.memos.find(function(m) { return m.MemoID === memoId; });
     const task = (memo ? state.db.tasks.find(function(t) { return t.TaskID === memo.TaskID; }) : null) || state.db.tasks.find(function(t) { return t.TaskID === memoId; }) || {};
@@ -3881,170 +4096,19 @@ const FMMS = (function() {
     const beforeImages = getTaskBeforeImages(task);
     const afterImages = getTaskAfterImages(task);
 
-    container.innerHTML = `
-      <!-- Top Official Document Header with Authentic TWPP Emblem -->
-      <div class="flex items-center gap-3 pb-2 mb-2 border-b-2 border-slate-900">
-        <div class="flex-shrink-0 flex items-center justify-center p-1 bg-white rounded border border-slate-300 shadow-sm" style="width: 52px; height: 46px;">
-          <img src="logo-cropped.png" alt="TWPP Logo" style="max-width: 100%; max-height: 100%; object-fit: contain;" />
-        </div>
-        <div class="flex-1 min-w-0 pr-2">
-          <div style="font-size: 8.5pt;" class="font-mono-code uppercase tracking-wider text-slate-600">FACILITY MAINTENANCE MANAGEMENT SYSTEM • SYS VER: v2.9.1-ENT (DATA MA TWPP)</div>
-          <h1 class="doc-title" style="font-size: 13.5pt; font-weight: 700; color: #000000; line-height: 1.15; margin: 1px 0;">
-            ${isClosed ? 'ใบรายงานตรวจรับและปิดงานซ่อมแซมสมบูรณ์แบบ (MAINTENANCE COMPLETION & HANDOVER REPORT)' : 'บันทึกข้อความขออนุมัติซ่อมและเบิกงบประมาณ (INTERNAL APPROVAL MEMORANDUM)'}
-          </h1>
-          <div class="doc-subheading text-slate-800" style="font-size: 11pt; font-weight: 700;">${escapeHtml(state.config.orgName || 'บริษัทบริหารจัดการอาคารและวิศวกรรม ทวพ. จำกัด')}</div>
-        </div>
-        <div class="text-right font-mono-code border border-slate-500 p-1.5 rounded flex-shrink-0 bg-slate-50" style="font-size: 9.5pt; min-width: 175px; line-height: 1.3;">
-          <div><strong>รหัสใบงาน:</strong> ${escapeHtml(task.TaskID || '-')}</div>
-          <div><strong>เลขที่เอกสาร:</strong> ${escapeHtml(memo ? memo.MemoID : task.TaskID)}</div>
-          <div><strong>วันที่ออกเอกสาร:</strong> ${formatThaiDateOnly(task.CreatedAt || getIsoNow())}</div>
-          <div class="${isClosed ? 'text-emerald-800 font-bold' : 'text-teal-800 font-bold'}">สถานะ: ${isClosed ? '🏁 ปิดงานสมบูรณ์ 100%' : '⏳ อยู่ระหว่างดำเนินการ'}</div>
-        </div>
-      </div>
+    if (window.FMMS_A4_TEMPLATES && typeof window.FMMS_A4_TEMPLATES.renderMemoA4Table === 'function') {
+      container.innerHTML = window.FMMS_A4_TEMPLATES.renderMemoA4Table({
+        task: task,
+        memo: memo,
+        orgName: state.config.orgName,
+        beforeImages: beforeImages,
+        afterImages: afterImages,
+        formatCurrency: formatCurrency,
+        formatThaiDateOnly: formatThaiDateOnly,
+        formatThaiDateTime: formatThaiDateTime
+      });
+    }
 
-      <!-- Header Metadata Grid -->
-      <div class="space-y-1 text-xs mb-2 bg-slate-50 p-2 rounded border border-slate-200">
-        <div class="grid grid-cols-12">
-          <span class="col-span-2 font-bold text-slate-600">เรื่อง / ชื่องาน:</span>
-          <span class="col-span-10 font-bold text-slate-900">${escapeHtml(task.Title || (memo ? memo.Subject : '-'))}</span>
-        </div>
-        <div class="grid grid-cols-12">
-          <span class="col-span-2 font-bold text-slate-600">พิกัดสถานที่:</span>
-          <span class="col-span-4 text-slate-800">📍 ${escapeHtml(task.Location || 'ไม่ระบุสถานที่')}</span>
-          <span class="col-span-2 font-bold text-slate-600">ระบบอาคาร:</span>
-          <span class="col-span-4 text-slate-800">${escapeHtml(task.Category || 'ทั่วไป')}</span>
-        </div>
-        <div class="grid grid-cols-12">
-          <span class="col-span-2 font-bold text-slate-600">ผู้รับผิดชอบ:</span>
-          <span class="col-span-4 text-slate-800">👷 ${escapeHtml(task.AssignedContractorName || 'ช่างประจำโครงการ')}</span>
-          <span class="col-span-2 font-bold text-slate-600">ความเร่งด่วน:</span>
-          <span class="col-span-4 text-slate-800">${escapeHtml(task.Urgency || 'ปกติ')}</span>
-        </div>
-      </div>
-
-      <!-- Section 1: Details & Engineering Cause -->
-      <div class="space-y-1 text-xs mb-2">
-        <div class="border border-slate-300 rounded p-2 bg-white space-y-0.5">
-          <div><strong class="text-slate-800">1. รายละเอียดปัญหา / อาการชำรุด:</strong> ${escapeHtml(task.Description || '-')}</div>
-          <div><strong class="text-slate-800">2. การวิเคราะห์สาเหตุและวิธีแก้ไข:</strong> ${escapeHtml(task.InitialAnalysis || 'เข้าดำเนินการตรวจซ่อม เปลี่ยนอะไหล่ และทดสอบระบบตามมาตรฐานวิศวกรรม')}</div>
-          ${task.TestResult ? `<div><strong class="text-slate-800">3. ผลการทดสอบหลังซ่อมเสร็จ:</strong> <span class="text-emerald-700 font-semibold">${escapeHtml(task.TestResult)}</span></div>` : ''}
-        </div>
-      </div>
-
-      <!-- Section 2: Financial & Budget Comparison Table -->
-      <div class="mb-2">
-        <h3 style="font-size: 11pt; font-weight: 700;" class="mb-0.5 text-slate-900">ตารางเปรียบเทียบงบประมาณและค่าใช้จ่ายจริง (Cost Breakdown)</h3>
-        <table class="w-full border-collapse border border-slate-400 text-xs">
-          <thead>
-            <tr class="bg-slate-100 text-slate-700">
-              <th class="border border-slate-400 py-1 px-2 text-left">รายการ</th>
-              <th class="border border-slate-400 py-1 px-2 text-right">งบประมาณขออนุมัติ</th>
-              <th class="border border-slate-400 py-1 px-2 text-right">ค่าใช้จ่ายจริง (Actual)</th>
-              <th class="border border-slate-400 py-1 px-2 text-right">ผลต่างงบประมาณ</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td class="border border-slate-400 py-1 px-2 font-medium">ค่าแรงและอะไหล่ซ่อมบำรุงตามมาตรฐานวิศวกรรม</td>
-              <td class="border border-slate-400 py-1 px-2 text-right font-mono-code font-bold">฿${formatCurrency(estCost)}</td>
-              <td class="border border-slate-400 py-1 px-2 text-right font-mono-code font-bold ${actualCost > 0 ? (actualCost > estCost ? 'text-rose-600' : 'text-emerald-700') : 'text-slate-400'}">
-                ${actualCost > 0 ? '฿' + formatCurrency(actualCost) : '฿' + formatCurrency(estCost)}
-              </td>
-              <td class="border border-slate-400 py-1 px-2 text-right font-mono-code font-bold ${costDiff >= 0 ? 'text-emerald-700' : 'text-rose-600'}">
-                ${actualCost > 0 ? (costDiff >= 0 ? 'ประหยัด +฿' + formatCurrency(costDiff) : 'เกินงบ ฿' + formatCurrency(Math.abs(costDiff))) : '฿0'}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Section 3: Field Photographic Evidence (5 Before & 5 After) -->
-      <div class="mb-2 space-y-1.5">
-        <h3 style="font-size: 11pt; font-weight: 700;" class="text-slate-900">หลักฐานภาพถ่ายหน้างาน (Field Photo Evidence)</h3>
-        
-        <!-- Before Photos -->
-        <div class="border border-slate-300 p-1.5 rounded bg-slate-50">
-          <div class="flex justify-between items-center text-xs font-bold mb-1">
-            <span>📷 ภาพถ่ายก่อนดำเนินการซ่อมแซม (BEFORE: ${beforeImages.length} ภาพ)</span>
-            <span class="font-mono-code text-[10px] text-slate-500">${beforeImages.length >= 5 ? '✅ ครบตามมาตรฐาน' : 'แนบหลักฐานแล้ว'}</span>
-          </div>
-          ${beforeImages.length > 0 ? `
-            <div class="grid grid-cols-5 gap-1">
-              ${beforeImages.map(function(url, idx) {
-                return `
-                  <div class="border border-slate-200 bg-white p-0.5 text-center rounded">
-                    <div class="evidence-img-container">
-                      <img src="${url}" onerror="this.style.opacity='0.4';" class="w-full h-full object-cover rounded">
-                    </div>
-                    <div class="text-[8px] font-mono-code text-slate-500 mt-0.5">ก่อนซ่อม #${idx+1}</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : '<div class="py-1 text-center text-slate-400 text-xs">ไม่มีภาพถ่ายก่อนเริ่มงาน</div>'}
-        </div>
-
-        <!-- After Photos -->
-        <div class="border border-slate-300 p-1.5 rounded bg-slate-50">
-          <div class="flex justify-between items-center text-xs font-bold mb-1">
-            <span>📷 ภาพถ่ายหลังดำเนินการแล้วเสร็จ (AFTER: ${afterImages.length} ภาพ)</span>
-            <span class="font-mono-code text-[10px] text-slate-500">${afterImages.length >= 5 ? '✅ ครบตามมาตรฐาน' : (afterImages.length > 0 ? 'แนบหลักฐานแล้ว' : 'รอส่งมอบงาน')}</span>
-          </div>
-          ${afterImages.length > 0 ? `
-            <div class="grid grid-cols-5 gap-1">
-              ${afterImages.map(function(url, idx) {
-                return `
-                  <div class="border border-slate-200 bg-white p-0.5 text-center rounded">
-                    <div class="evidence-img-container">
-                      <img src="${url}" onerror="this.style.opacity='0.4';" class="w-full h-full object-cover rounded">
-                    </div>
-                    <div class="text-[8px] font-mono-code text-slate-500 mt-0.5">หลังซ่อม #${idx+1}</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          ` : '<div class="py-1 text-center text-slate-400 text-xs">อยู่ระหว่างดำเนินการซ่อมแซม</div>'}
-        </div>
-      </div>
-
-      <!-- Section 4: 3-Party Digital Sign-off & Audit Trail -->
-      <div class="grid grid-cols-3 gap-2 pt-2 border-t-2 border-slate-800 text-center text-xs mt-auto">
-        
-        <!-- Party 1: Field Contractor -->
-        <div class="border border-slate-300 p-1.5 rounded bg-white">
-          <div class="font-bold text-slate-800 mb-1.5">1. ผู้ส่งมอบงาน / ช่างเทคนิค</div>
-          <div class="font-bold text-slate-900">${escapeHtml(task.AssignedContractorName || 'ช่างประจำโครงการ')}</div>
-          <div class="text-[10px] text-slate-500">ผู้รับเหมาดำเนินงานซ่อมแซม</div>
-          <div class="font-mono-code text-[9px] text-slate-400 mt-0.5">${formatThaiDateTime(task.CreatedAt || getIsoNow())}</div>
-        </div>
-
-        <!-- Party 2: Approver to Repair -->
-        <div class="border border-slate-300 p-1.5 rounded bg-white relative overflow-hidden">
-          <div class="font-bold text-slate-800 mb-1.5">2. ผู้อนุมัติให้เริ่มงานซ่อมแซม</div>
-          <div class="font-bold text-slate-900">${escapeHtml(task.ApproverName || (memo && memo.ApproverName) || 'วิศวกรผู้ควบคุมงาน')}</div>
-          <div class="text-[10px] text-slate-500">${escapeHtml(task.ApprovalRole || 'ผู้มีอำนาจอนุมัติ')}</div>
-          <div class="font-mono-code text-[9px] text-emerald-700 mt-0.5">✓ อนุมัติ: ${formatThaiDateTime(task.ApprovalDate || (memo && memo.ApprovalDate) || task.CreatedAt || getIsoNow())}</div>
-        </div>
-
-        <!-- Party 3: Handover & Inspection Closer -->
-        <div class="border-2 ${isClosed ? 'border-emerald-600 bg-emerald-50/30' : 'border-slate-300 bg-white'} p-1.5 rounded relative overflow-hidden">
-          ${isClosed ? `
-            <div class="absolute -right-2 -bottom-2 border-2 border-emerald-600/30 rounded-full w-14 h-14 flex items-center justify-center font-bold text-emerald-800/30 font-mono-code text-[8px] transform -rotate-12 pointer-events-none select-none">
-              CLOSED
-            </div>
-          ` : ''}
-          <div class="font-bold text-slate-800 mb-1.5">3. ผู้ตรวจรับงานและปิดงานสมบูรณ์</div>
-          <div class="font-bold ${isClosed ? 'text-emerald-900' : 'text-slate-400'}">${isClosed ? escapeHtml(task.InspectorName || task.ApproverName || 'ผู้ตรวจรับงาน') : '(รอลงนามตรวจรับ)'}</div>
-          <div class="text-[10px] text-slate-500">${isClosed ? escapeHtml(task.InspectorRole || 'ผู้มีอำนาจตรวจรับ') : 'หัวหน้างาน / ผู้บริหาร'}</div>
-          <div class="font-mono-code text-[9px] ${isClosed ? 'text-emerald-700 font-bold' : 'text-slate-400'} mt-0.5">
-            ${isClosed ? '🏁 ปิดงาน: ' + formatThaiDateTime(task.ClosedAt || task.UpdatedAt || getIsoNow()) : '-'}
-          </div>
-        </div>
-
-      </div>
-    `;
-
-    // Reset zoom and open modal
     currentMemoZoom = 1.0;
     updateMemoZoomDisplay();
     modal.classList.remove('hidden');
@@ -4097,7 +4161,7 @@ const FMMS = (function() {
       if (existing) {
         const beforeSnap = JSON.stringify({ RoleLevel: existing.RoleLevel, Status: existing.Status, FullName: existing.FullName });
         existing.Username = username;
-        if (password) existing.PasswordPlain = password;
+        // Password verified & stored server-side only (GAS Users hash)
         existing.FullName = fullName;
         existing.RoleLevel = roleLevel;
         existing.Status = status;
@@ -4133,7 +4197,7 @@ const FMMS = (function() {
     const newUser = {
       UserID: newUserId,
       Username: username,
-      PasswordPlain: password || '123456',
+      // Password stored server-side only
       FullName: fullName,
       RoleLevel: roleLevel,
       Department: dept,
@@ -4247,6 +4311,8 @@ const FMMS = (function() {
     state.config.driveFolderId = String(getVal('cfgDriveId') || DEFAULT_CONFIG.driveFolderId).trim();
     state.config.orgName = String(getVal('cfgOrgName') || DEFAULT_CONFIG.orgName).trim();
     state.config.defaultRoleUser = String(getVal('cfgDefaultRoleUser') || '').trim();
+    state.config.lineToken = String(getVal('cfgLineToken') || '').trim();
+    state.config.lineTargetId = String(getVal('cfgLineTargetId') || '').trim();
     state.config.lastSavedBy = operatorStamp;
     state.config.lastSavedAt = now;
 
@@ -4275,7 +4341,7 @@ const FMMS = (function() {
       docId: 'CFG-TWPP-SYSTEM',
       docType: 'การตั้งค่าระบบและ URL การเชื่อมต่อ',
       actionTitle: 'บันทึกการตั้งค่าระบบส่วนกลาง & สร้าง QR Code ใหม่',
-      version: 'v2.9.1-ENT (Enterprise Config Updated)',
+      version: 'v3.1.0-ENT (Enterprise Config Updated)',
       details: 'อัปเดต Google Spreadsheet ID (' + state.config.spreadsheetId + ') และ Google Drive ID (' + state.config.driveFolderId + ') เรียบร้อยแล้ว พร้อมยืนยันข้อมูลทุกเครื่อง'
     });
     showToast('บันทึกการตั้งค่าระบบและสร้าง QR Code สำเร็จ', 'อัปเดต ID ของ Google Sheets และ Drive เรียบร้อย', 'success');
@@ -4457,7 +4523,7 @@ const FMMS = (function() {
           await instance.stop();
         }
         instance.clear();
-      } catch (_) {}
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     }
     const vp = document.getElementById('qrReaderViewport');
     if (vp && !state.qrScannerInstance) {
@@ -4554,7 +4620,7 @@ const FMMS = (function() {
       const html5QrCode = new Html5Qrcode('qrReaderViewport');
       const decodedText = await html5QrCode.scanFile(file, true);
       applyProvisioningToken(decodedText);
-      try { html5QrCode.clear(); } catch (_) {}
+      try { html5QrCode.clear(); } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     } catch (err) {
       showToast('ไม่พบ QR Code ในรูปภาพที่เลือก', 'กรุณาตรวจสอบว่าภาพมีความคมชัดและมี QR Code ชัดเจน', 'error');
     }
@@ -4647,7 +4713,8 @@ const FMMS = (function() {
     const csvLines = [headers.join(',')];
     rows.forEach(function(r) {
       const line = headers.map(function(h) {
-        const val = String(r[h] !== undefined && r[h] !== null ? r[h] : '').replace(/"/g, '""');
+        const rawVal = r[h] !== undefined && r[h] !== null ? r[h] : '';
+        const val = (window.FMMS_SECURITY && window.FMMS_SECURITY.sanitizeCsvCell) ? window.FMMS_SECURITY.sanitizeCsvCell(rawVal) : String(rawVal).replace(/"/g, '""');
         return '"' + val + '"';
       });
       csvLines.push(line.join(','));
@@ -4766,7 +4833,7 @@ const FMMS = (function() {
       docId: 'GSHEET-FULL-SYNC',
       docType: 'ฐานข้อมูลระบบวิศวกรรมอาคาร FMMS (8 Tabs)',
       actionTitle: 'ส่งออกและยืนยันข้อมูลขึ้น Google Sheet Cloud สำเร็จ',
-      version: 'v2.9.1-ENT (Multi-Tab Master Database)',
+      version: 'v3.1.0-ENT (Multi-Tab Master Database)',
       details: 'ฐานข้อมูลทั้งหมด 8 แท็บ (Users, Tasks, Memos, Schedules, Costs, Vendors, Audits, Config) ถูกส่งไปยัง Google Sheet Data MA TWPP และได้รับการยืนยันข้อมูลทุกเครื่องเรียบร้อยแล้ว'
     });
   }
@@ -5191,213 +5258,20 @@ const FMMS = (function() {
     const modal = document.getElementById('memoPrintModal');
     if (!container || !modal) return;
 
-    const totalRequested = memos.reduce(function(acc, m) { return acc + Number(m.EstimatedBudget || 0); }, 0);
-    const approvedMemos = memos.filter(function(m) { return m.ApprovalStatus === 'Approved'; });
-    const totalApproved = approvedMemos.reduce(function(acc, m) { return acc + Number(m.EstimatedBudget || 0); }, 0);
-    const totalActual = tasks.reduce(function(acc, t) { return acc + Number(t.ActualCost || 0); }, 0);
-    const savings = totalApproved > totalActual ? totalApproved - totalActual : 0;
-    const savingsPct = totalApproved > 0 ? Math.round((savings / totalApproved) * 100) : 0;
+    if (window.FMMS_A4_TEMPLATES && typeof window.FMMS_A4_TEMPLATES.renderExecutiveReportA4Table === 'function') {
+      container.innerHTML = window.FMMS_A4_TEMPLATES.renderExecutiveReportA4Table({
+        tasks: tasks,
+        memos: memos,
+        orgName: state.config.orgName,
+        ym: getYearMonthStr(),
+        formatCurrency: formatCurrency,
+        formatThaiDateOnly: formatThaiDateOnly,
+        formatThaiDateTime: formatThaiDateTime
+      });
+    }
 
-    const disciplines = [
-      { label: '1. ระบบปรับอากาศและระบายอากาศ (HVAC)', key: 'แอร์/เครื่องกล' },
-      { label: '2. ระบบไฟฟ้าและสื่อสาร (Electrical)', key: 'ไฟฟ้า' },
-      { label: '3. ระบบประปาและสุขาภิบาล (Plumbing)', key: 'ประปา/สุขาภิบาล' },
-      { label: '4. ระบบดับเพลิงและความปลอดภัย (Fire & Safety)', key: 'ความปลอดภัย/ดับเพลิง' }
-    ];
-
-    container.innerHTML = `
-      <!-- Executive Management Report A4 Paper (TH Sarabun New) -->
-      <div style="font-family: 'TH Sarabun New', 'Sarabun', sans-serif; font-size: 12pt; color: #000000; line-height: 1.45;">
-        
-        <!-- Header Strip -->
-        <div class="border-b-2 border-slate-900 pb-3 mb-4 flex items-start justify-between">
-          <div>
-            <div style="font-size: 11pt;" class="font-mono-code uppercase tracking-wider text-slate-700">FACILITY MAINTENANCE MANAGEMENT SYSTEM • DATA MA TWPP</div>
-            <h1 style="font-size: 16pt; font-weight: 700; color: #000000; line-height: 1.3;" class="mt-1">
-              รายงานสรุปผลการบริหารงานซ่อมบำรุงและควบคุมต้นทุนวิศวกรรมอาคาร
-            </h1>
-            <h2 style="font-size: 14pt; font-weight: 700; color: #1e293b;">
-              EXECUTIVE MANAGEMENT & FINANCIAL VARIANCE REPORT
-            </h2>
-            <div style="font-size: 12pt;" class="text-slate-700">${escapeHtml(state.config.orgName || 'โครงการบริหารจัดการอาคารและวิศวกรรม ทวพ.')}</div>
-          </div>
-          <div class="text-right border border-slate-500 p-2.5 rounded font-mono-code" style="font-size: 12pt; min-width: 190px;">
-            <div><strong>รหัสเอกสาร:</strong> REP-${getYearMonthStr()}-01</div>
-            <div><strong>วันที่พิมพ์:</strong> ${formatThaiDateOnly(getIsoNow())}</div>
-            <div class="text-teal-900 font-bold">SYS VER: v2.9.1-ENT</div>
-          </div>
-        </div>
-
-        <!-- Section 1: Financial Summary Box -->
-        <div class="mb-4">
-          <h3 style="font-size: 14pt; font-weight: 700; color: #000000;" class="mb-1.5 border-b border-slate-300 pb-1">
-            1. สรุปภาพรวมงบประมาณและการควบคุมต้นทุน (Financial Variance & Cost Savings)
-          </h3>
-          <table style="width: 100%; border-collapse: collapse; font-size: 12pt;" class="mb-3">
-            <thead>
-              <tr style="background-color: #f1f5f9;">
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: left; font-weight: 700;">หมวดงบประมาณ</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">จำนวนเงิน (บาท)</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: left; font-weight: 700;">คำอธิบาย / อัตราเปรียบเทียบ</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td style="border: 1px solid #333333; padding: 5px 8px;">งบประมาณขออนุมัติรวมทั้งหมด (Requested)</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">฿${formatCurrency(totalRequested)}</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px;">จากบันทึกข้อความขออนุมัติทั้งหมด ${memos.length} ฉบับ</td>
-              </tr>
-              <tr>
-                <td style="border: 1px solid #333333; padding: 5px 8px;">งบประมาณที่ผู้บริหารอนุมัติแล้ว (Approved)</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700; color: #047857;">฿${formatCurrency(totalApproved)}</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px;">อนุมัติงบเรียบร้อยแล้ว ${approvedMemos.length} ฉบับ</td>
-              </tr>
-              <tr>
-                <td style="border: 1px solid #333333; padding: 5px 8px;">ค่าใช้จ่ายเกิดขึ้นจริง (Actual Expenditure)</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">฿${formatCurrency(totalActual)}</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px;">จากใบงานที่ดำเนินการแล้วเสร็จ</td>
-              </tr>
-              <tr style="background-color: #f0fdf4;">
-                <td style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700;">ผลประหยัดงบประมาณสุทธิ (Net Cost Savings)</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700; color: #047857;">฿${formatCurrency(savings)}</td>
-                <td style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700; color: #047857;">ประหยัดได้ ${savingsPct}% จากงบประมาณที่ได้รับอนุมัติ</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Section 2: 4-Discipline MEP Engineering Breakdown -->
-        <div class="mb-4">
-          <h3 style="font-size: 14pt; font-weight: 700; color: #000000;" class="mb-1.5 border-b border-slate-300 pb-1">
-            2. การวิเคราะห์ปริมาณงานและต้นทุนแยกตาม 4 หมวดวิศวกรรมหลัก (MEP Breakdown)
-          </h3>
-          <table style="width: 100%; border-collapse: collapse; font-size: 12pt;">
-            <thead>
-              <tr style="background-color: #f1f5f9;">
-                <th style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700;">ระบบวิศวกรรม (MEP Discipline)</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: center; font-weight: 700;">จำนวนงาน</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">งบประเมิน (฿)</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">ใช้จริง (฿)</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">ส่วนต่างประหยัด (฿)</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${disciplines.map(function(d) {
-                const catTasks = tasks.filter(function(t) { return t.Category === d.key; });
-                const count = catTasks.length;
-                const estCost = catTasks.reduce(function(acc, t) { return acc + Number(t.EstCost || 0); }, 0);
-                const actCost = catTasks.reduce(function(acc, t) { return acc + Number(t.ActualCost || 0); }, 0);
-                const diff = estCost - actCost;
-                return `
-                  <tr>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; font-weight: 600;">${escapeHtml(d.label)}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; text-align: center;">${count}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right;">฿${formatCurrency(estCost)}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right;">฿${formatCurrency(actCost)}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700; color: ${diff >= 0 ? '#047857' : '#b91c1c'};">
-                      ${diff >= 0 ? '+฿' : '-฿'}${formatCurrency(Math.abs(diff))}
-                    </td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Section 3: Key Work Orders List -->
-        <div class="mb-4">
-          <h3 style="font-size: 14pt; font-weight: 700; color: #000000;" class="mb-1.5 border-b border-slate-300 pb-1">
-            3. บัญชีรายการใบงานซ่อมบำรุงและสถานะปัจจุบัน (Work Orders Summary)
-          </h3>
-          <table style="width: 100%; border-collapse: collapse; font-size: 12pt;">
-            <thead>
-              <tr style="background-color: #f1f5f9;">
-                <th style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700;">รหัสใบงาน</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700;">รายการ / พิกัดสถานที่</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700;">ช่างผู้ปฏิบัติงาน</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 700;">งบประเมิน (฿)</th>
-                <th style="border: 1px solid #333333; padding: 5px 8px; text-align: center; font-weight: 700;">สถานะ</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${tasks.slice(0, 8).map(function(t) {
-                return `
-                  <tr>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; font-weight: 700;">${escapeHtml(t.TaskID)}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px;">
-                      <div><strong>${escapeHtml(t.Title)}</strong></div>
-                      <div style="font-size: 11pt; color: #475569;">📍 ${escapeHtml(t.Location)}</div>
-                    </td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px;">${escapeHtml(t.AssignedContractorName || '-')}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; text-align: right; font-weight: 600;">฿${formatCurrency(t.EstCost)}</td>
-                    <td style="border: 1px solid #333333; padding: 5px 8px; text-align: center;">${escapeHtml(t.Status)}</td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Section 4: Representative Field Photographic Evidence -->
-        <div class="mb-4">
-          <h3 style="font-size: 14pt; font-weight: 700; color: #000000;" class="mb-1.5 border-b border-slate-300 pb-1">
-            4. ภาพถ่ายหลักฐานงานซ่อมบำรุงในโครงการ (Representative Maintenance Field Evidence)
-          </h3>
-          <div class="grid grid-cols-2 gap-3 text-xs">
-            ${tasks.filter(function(t) { return getTaskBeforeImages(t).length > 0; }).slice(0, 4).map(function(t) {
-              const bList = getTaskBeforeImages(t);
-              const aList = getTaskAfterImages(t);
-              return `
-                <div class="border border-slate-300 rounded p-2 bg-slate-50/50">
-                  <div class="font-bold text-slate-900 mb-1 flex justify-between">
-                    <span class="truncate">${escapeHtml(t.TaskID)} : ${escapeHtml(t.Title)}</span>
-                    <span class="text-[10px] text-teal-800 font-semibold whitespace-nowrap ml-1">${escapeHtml(t.Status)}</span>
-                  </div>
-                  <div class="grid grid-cols-2 gap-1.5 text-[10px] text-center">
-                    <div>
-                      <div class="text-slate-600 mb-0.5">ก่อนดำเนินการ (Before)</div>
-                      <img src="${bList[0] || ''}" onerror="this.parentElement.style.opacity='0.4';" class="w-full h-24 object-cover border border-slate-200 rounded">
-                    </div>
-                    <div>
-                      <div class="text-slate-600 mb-0.5">หลังดำเนินการ (After)</div>
-                      ${aList[0] ? `
-                        <img src="${aList[0]}" onerror="this.parentElement.style.opacity='0.4';" class="w-full h-24 object-cover border border-slate-200 rounded">
-                      ` : `
-                        <div class="w-full h-24 flex items-center justify-center border border-dashed border-slate-300 text-slate-400 bg-white rounded">อยู่ระหว่างดำเนินงาน</div>
-                      `}
-                    </div>
-                  </div>
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-
-        <!-- Endorsement Signatures -->
-        <div class="pt-4 border-t border-slate-400 mt-4 grid grid-cols-2 gap-8 text-center" style="font-size: 12pt;">
-          <div class="border border-slate-300 p-3 rounded">
-            <div style="font-size: 14pt; font-weight: 700;" class="mb-6">ผู้จัดทำรายงาน / ผู้ควบคุมงาน (ระดับ 2)</div>
-            <div class="font-bold">วิศวกร พรเทพ ใจดี</div>
-            <div style="font-size: 11pt; color: #475569;">หัวหน้าฝ่ายวิศวกรรมซ่อมบำรุงอาคาร</div>
-            <div style="font-size: 10pt;" class="font-mono-code text-slate-500 mt-1">${formatThaiDateTime(getIsoNow())}</div>
-          </div>
-          <div class="border border-slate-300 p-3 rounded">
-            <div style="font-size: 14pt; font-weight: 700;" class="mb-6">ผู้รับรองรายงาน / ผู้บริหารระดับสูง (ระดับ 3)</div>
-            <div class="font-bold">คุณนิพนธ์ (Executive & System Admin)</div>
-            <div style="font-size: 11pt; color: #475569;">ผู้อำนวยการฝ่ายบริหารอาคารและทรัพย์สิน</div>
-            <div style="font-size: 10pt;" class="font-mono-code text-slate-500 mt-1">${formatThaiDateTime(getIsoNow())}</div>
-          </div>
-        </div>
-
-        <!-- Footer Meta -->
-        <div class="pt-3 border-t border-slate-300 mt-3 flex justify-between text-slate-500 font-mono-code" style="font-size: 10pt;">
-          <span>Google Sheet: Data MA TWPP (${escapeHtml(state.config.spreadsheetId)})</span>
-          <span>Google Drive Storage ID: ${escapeHtml(state.config.driveFolderId)}</span>
-          <span>System Version: v2.9.1-ENT</span>
-        </div>
-      </div>
-    `;
-
+    currentMemoZoom = 1.0;
+    updateMemoZoomDisplay();
     modal.classList.remove('hidden');
     modal.style.display = 'block';
   }
@@ -5654,17 +5528,19 @@ const FMMS = (function() {
   }
 
   function getCurrentActor() {
-    if (state.session) {
+    if (state.session && state.session.userId) {
       return {
         userId: state.session.userId,
-        fullName: state.session.fullName,
-        roleLevel: state.session.roleLevel
+        username: state.session.username || state.session.userId,
+        fullName: state.session.fullName || 'ผู้ใช้งานระบบ',
+        roleLevel: Number(state.session.roleLevel) || 0
       };
     }
     return {
-      userId: 'USR-2026-0001',
-      fullName: 'คุณนิพนธ์ (Executive & System Admin)',
-      roleLevel: 3
+      userId: 'UNAUTHENTICATED',
+      username: 'guest',
+      fullName: 'ผู้ใช้งานทั่วไป (ยังไม่ได้เข้าสู่ระบบ)',
+      roleLevel: 0
     };
   }
 
@@ -6034,7 +5910,1744 @@ const FMMS = (function() {
   }
 
 
-  return {
+
+  /**
+   * ============================================================================
+   * 15. LIVE MULTI-USER PRESENCE, COLLISION LOCK & IDLE AUTO-SAVE ENGINE
+   * ============================================================================
+   */
+
+  function initLivePresenceEngine() {
+    updateLivePresence();
+    setInterval(function() { updateLivePresence(false); }, 15000);
+    setInterval(function() { updateLivePresence(true); }, 45000);
+
+    window.addEventListener('beforeunload', function() {
+      try {
+        localStorage.removeItem('FMMS_PRESENCE_' + state.deviceId);
+        if (state.activeEditingItem) {
+          releaseItemLock(state.activeEditingItem.targetId);
+        }
+      } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+    });
+  }
+
+  function updateLivePresence(syncRemote) {
+    if (syncRemote && state.session && state.session.userId && state.config.gasWebAppUrl) {
+      postToGasBackend('heartbeatPresence', { deviceId: state.deviceId }).then(function(res) {
+        if (res && res.ok && Array.isArray(res.users)) {
+          state.remoteOnlineUsers = res.users;
+          const badge = document.getElementById('onlineUsersCountDisplay');
+          if (badge) badge.textContent = Math.max(1, res.users.length);
+        }
+      }).catch(function(err) { console.warn('[Presence Cloud Heartbeat warning]:', err); });
+    }
+    const actor = getCurrentActor();
+    const now = Date.now();
+    const presenceData = {
+      deviceId: state.deviceId,
+      userId: actor.userId,
+      username: actor.username || actor.userId,
+      fullName: actor.fullName,
+      roleLevel: actor.roleLevel,
+      lastSeen: now
+    };
+
+    try {
+      localStorage.setItem('FMMS_PRESENCE_' + state.deviceId, JSON.stringify(presenceData));
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+
+    // Scan all active presence keys in localStorage
+    const activeUsers = [];
+    const seenUsers = new Set();
+
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('FMMS_PRESENCE_')) {
+          try {
+            const raw = localStorage.getItem(key);
+            if (raw) {
+              const p = JSON.parse(raw);
+              if (now - p.lastSeen < 45000) { // Active within 45 seconds
+                const uKey = (p.userId || p.username || '').toLowerCase();
+                if (!seenUsers.has(uKey)) {
+                  seenUsers.add(uKey);
+                  activeUsers.push(p);
+                }
+              } else {
+                localStorage.removeItem(key); // Clean stale presence
+              }
+            }
+          } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+        }
+      }
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+
+    // Ensure at least 1 (current user) is displayed
+    const count = Math.max(1, activeUsers.length);
+    const badge = document.getElementById('onlineUsersCountDisplay');
+    if (badge) {
+      badge.textContent = count;
+    }
+  }
+
+  function openOnlineUsersModal() {
+    updateLivePresence();
+    const modal = document.getElementById('onlineUsersModal');
+    const container = document.getElementById('onlineUsersListContainer');
+    const devIdEl = document.getElementById('onlineUsersCurrentDevId');
+    if (devIdEl) devIdEl.textContent = state.deviceId;
+
+    if (container) {
+      const now = Date.now();
+      const activeList = [];
+      const seen = new Set();
+
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith('FMMS_PRESENCE_')) {
+          try {
+            const p = JSON.parse(localStorage.getItem(key));
+            if (now - p.lastSeen < 45000 && !seen.has(p.deviceId)) {
+              seen.add(p.deviceId);
+              activeList.push(p);
+            }
+          } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+        }
+      }
+
+      if (activeList.length === 0) {
+        const actor = getCurrentActor();
+        activeList.push({
+          deviceId: state.deviceId,
+          userId: actor.userId,
+          fullName: actor.fullName,
+          roleLevel: actor.roleLevel,
+          lastSeen: now
+        });
+      }
+
+      container.innerHTML = activeList.map(function(u) {
+        const isCurrent = u.deviceId === state.deviceId;
+        const roleLabel = Number(u.roleLevel) === 3
+          ? 'ผู้บริหาร & Admin (ระดับ 3)'
+          : Number(u.roleLevel) === 2.5
+            ? 'ฝ่ายบัญชีและการเงิน (ระดับ 2.5)'
+            : Number(u.roleLevel) === 2
+              ? 'ผู้ควบคุมงานวิศวกรรม (ระดับ 2)'
+              : 'ช่างปฏิบัติการภาคสนาม (ระดับ 1)';
+
+        return `
+          <div class="p-2.5 rounded-lg border ${isCurrent ? 'border-teal-500 bg-teal-50/50' : 'border-slate-200 bg-slate-50'} flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+              <div>
+                <div class="font-bold text-slate-900 flex items-center gap-1.5">
+                  <span>${escapeHtml(u.fullName)}</span>
+                  ${isCurrent ? '<span class="text-[10px] bg-teal-600 text-white font-mono-code px-1.5 py-0.2 rounded">เครื่องนี้</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 font-mono-code">${escapeHtml(u.userId)} • ${roleLabel}</div>
+              </div>
+            </div>
+            <div class="text-[10px] font-mono-code text-slate-400 text-right">
+              <div>${escapeHtml(u.deviceId || '-')}</div>
+              <div class="text-emerald-700 font-bold">🟢 Active</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeOnlineUsersModal() {
+    const modal = document.getElementById('onlineUsersModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  // COLLISION LOCK: First-come, first-served
+  function acquireItemLock(targetId, targetType, targetTitle) {
+    const actor = getCurrentActor();
+    const lockKey = 'FMMS_LOCK_' + targetId;
+    const now = Date.now();
+
+    try {
+      const raw = localStorage.getItem(lockKey);
+      if (raw) {
+        const existingLock = JSON.parse(raw);
+        // Lock lease is 5 minutes (300,000 ms)
+        if (now - existingLock.lockedAt < 300000 && existingLock.userId !== actor.userId) {
+          showItemLockWarning(existingLock);
+          return false;
+        }
+      }
+
+      // Grant Lock
+      const newLock = {
+        targetId: targetId,
+        targetType: targetType || 'DOCUMENT',
+        targetTitle: targetTitle || targetId,
+        userId: actor.userId,
+        userName: actor.fullName,
+        lockedAt: now
+      };
+      localStorage.setItem(lockKey, JSON.stringify(newLock));
+      state.activeEditingItem = newLock;
+      state.lastUserActivity = now;
+      if (state.session && state.config.gasWebAppUrl) {
+        postToGasBackend('acquireLock', { targetId: targetId, targetType: targetType, targetTitle: targetTitle }).then(function(res) {
+          if (res && res.locked && res.lock) showItemLockWarning(res.lock);
+        }).catch(function(err) { console.warn('[Cloud Lock warning]:', err); });
+      }
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  function releaseItemLock(targetId) {
+    if (!targetId) return;
+    try {
+      localStorage.removeItem('FMMS_LOCK_' + targetId);
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+    if (state.activeEditingItem && state.activeEditingItem.targetId === targetId) {
+      state.activeEditingItem = null;
+    }
+    if (state.session && state.config.gasWebAppUrl) {
+      postToGasBackend('releaseLock', { targetId: targetId }).catch(function(err) { console.warn('[Cloud Unlock warning]:', err); });
+    }
+  }
+
+  function showItemLockWarning(lockObj) {
+    const modal = document.getElementById('itemLockWarningModal');
+    const nameEl = document.getElementById('itemLockOperatorName');
+    const titleEl = document.getElementById('itemLockTargetTitle');
+    const timeEl = document.getElementById('itemLockTimestamp');
+
+    if (nameEl) nameEl.textContent = lockObj.userName || lockObj.userId || 'ผู้ใช้งานอื่น';
+    if (titleEl) titleEl.textContent = lockObj.targetTitle || lockObj.targetId || '-';
+    if (timeEl) timeEl.textContent = formatThaiDateTime(new Date(lockObj.lockedAt).toISOString());
+
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeItemLockWarningModal() {
+    const modal = document.getElementById('itemLockWarningModal');
+    if (modal) modal.classList.add('hidden');
+  }
+
+  // IDLE DETECTOR & AUTO-SAVE
+  function initIdleAutoSaveDetector() {
+    const updateActivity = function() {
+      state.lastUserActivity = Date.now();
+    };
+
+    window.addEventListener('keydown', updateActivity);
+    window.addEventListener('input', updateActivity);
+    window.addEventListener('click', updateActivity);
+
+    // Check idle status every 15 seconds
+    setInterval(function() {
+      const now = Date.now();
+      // If user has an active editing lock and inactive for 2 minutes (120,000 ms), auto-save
+      if (state.activeEditingItem && (now - state.lastUserActivity > 120000)) {
+        autoSaveActiveDraft();
+      }
+    }, 15000);
+  }
+
+  function autoSaveActiveDraft() {
+    if (!state.activeEditingItem) return;
+    const targetId = state.activeEditingItem.targetId;
+
+    persistDatabase();
+    showToast('บันทึกข้อมูลอัตโนมัติ', 'ระบบได้ทำการบันทึกข้อมูล (' + (state.activeEditingItem.targetTitle || targetId) + ') ให้โดยอัตโนมัติแล้ว', 'info');
+    state.lastUserActivity = Date.now(); // reset timer
+  }
+
+  /**
+   * ============================================================================
+   * 16. PILOT PROJECTS & MILESTONE CONTRACT WORKFLOW ENGINE
+   * ============================================================================
+   */
+
+  function renderPilotViews() {
+    renderPilotSummaryScoreboard();
+    renderPilotProjectsTable();
+    populateActiveProjectDropdown();
+    renderPilotMilestonesTable();
+    renderPilotRetentionTable();
+  }
+
+  function switchPilotSubTab(tabKey) {
+    state.pilotSubTab = tabKey;
+    const tabs = {
+      projects: document.getElementById('pilotSubTabProjectsContent'),
+      milestones: document.getElementById('pilotSubTabMilestonesContent'),
+      retention: document.getElementById('pilotSubTabRetentionContent')
+    };
+
+    const btns = {
+      projects: document.getElementById('pilotSubTabBtnProjects'),
+      milestones: document.getElementById('pilotSubTabBtnMilestones'),
+      retention: document.getElementById('pilotSubTabBtnRetention')
+    };
+
+    Object.keys(tabs).forEach(function(k) {
+      if (tabs[k]) {
+        if (k === tabKey) {
+          tabs[k].classList.remove('hidden');
+        } else {
+          tabs[k].classList.add('hidden');
+        }
+      }
+      if (btns[k]) {
+        if (k === tabKey) {
+          btns[k].className = 'px-3 py-1.5 rounded-md font-semibold text-xs bg-indigo-600 text-white transition shadow-sm';
+        } else {
+          btns[k].className = 'px-3 py-1.5 rounded-md font-medium text-xs text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition';
+        }
+      }
+    });
+
+    if (tabKey === 'milestones') {
+      populateActiveProjectDropdown();
+      renderPilotMilestonesTable();
+    } else if (tabKey === 'retention') {
+      renderPilotRetentionTable();
+    } else {
+      renderPilotProjectsTable();
+    }
+  }
+
+  function renderPilotSummaryScoreboard() {
+    const projects = state.db.projects || [];
+    const milestones = state.db.milestones || [];
+
+    const totalProjects = projects.length;
+    let totalBudget = 0;
+    let totalRetentionHeld = 0;
+    let totalPaid = 0;
+
+    projects.forEach(function(p) {
+      totalBudget += Number(p.TotalBudget || 0);
+    });
+
+    milestones.forEach(function(m) {
+      if (m.PaymentStatus === 'Paid') {
+        totalPaid += Number(m.NetPayable || (Number(m.Amount || 0) - Number(m.RetentionDeducted || 0)));
+        totalRetentionHeld += Number(m.RetentionDeducted || 0);
+      }
+    });
+
+    setText('pilotMetricTotalProjects', totalProjects);
+    setText('pilotMetricTotalBudget', '฿' + formatCurrency(totalBudget));
+    setText('pilotMetricTotalRetention', '฿' + formatCurrency(totalRetentionHeld));
+    setText('pilotMetricTotalPaid', '฿' + formatCurrency(totalPaid));
+
+    const badge = document.getElementById('headerPilotBadge');
+    if (badge) {
+      if (totalProjects > 0) {
+        badge.textContent = totalProjects;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+  }
+
+  function renderPilotProjectsTable() {
+    const tbody = document.getElementById('pilotProjectsTableBody');
+    const countEl = document.getElementById('pilotProjectsCountText');
+    if (!tbody) return;
+
+    const projects = state.db.projects || [];
+    const q = String(getVal('pilotSearchInput') || '').trim().toLowerCase();
+    const statusFilter = getVal('pilotStatusFilter') || 'ALL';
+
+    const filtered = projects.filter(function(p) {
+      if (statusFilter !== 'ALL' && p.Status !== statusFilter) return false;
+      if (q) {
+        const corpus = [p.ProjectID, p.ContractNo, p.ContractTitle, p.Category, p.ContractorName, p.Location].join(' ').toLowerCase();
+        return corpus.includes(q);
+      }
+      return true;
+    });
+
+    if (countEl) countEl.textContent = filtered.length + ' โครงการ';
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" class="text-center py-10 text-slate-400">
+            <div class="text-2xl mb-1">🏗️</div>
+            <div>ยังไม่มีข้อมูลสัญญาโครงการนำร่อง</div>
+            <div class="text-[11px] text-slate-400 mt-1">กดปุ่ม "+ เพิ่มโครงการ / สัญญาใหม่" ด้านบนเพื่อเริ่มบันทึกงาน</div>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const actor = getCurrentActor();
+    const canManage = Number(actor.roleLevel) >= 2.5;
+
+    tbody.innerHTML = filtered.map(function(p) {
+      const budget = Number(p.TotalBudget || 0);
+      const retPct = Number(p.RetentionPercent !== undefined ? p.RetentionPercent : 5);
+      const retAmt = Number(p.RetentionAmount || (budget * retPct / 100));
+
+      const statusBadge = p.Status === 'Completed'
+        ? '<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">✓ เสร็จสมบูรณ์</span>'
+        : p.Status === 'Warranty Period'
+          ? '<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold">🛡️ อยู่ในช่วงรับประกัน</span>'
+          : p.Status === 'Contract Signed'
+            ? '<span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold">📄 เพิ่งทำสัญญา</span>'
+            : '<span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-bold">⏳ กำลังดำเนินงาน</span>';
+
+      const modeBadge = p.PaymentMode === 'LUMP_SUM_100'
+        ? '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono-code text-[10px]">จ่ายครบ 100%</span>'
+        : '<span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-mono-code text-[10px]">แบ่งจ่ายตามงวด</span>';
+
+      return `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-3">
+            <div class="font-mono-code font-bold text-slate-900">${escapeHtml(p.ProjectID)}</div>
+            <div class="font-mono-code text-[11px] text-indigo-700 font-semibold">${escapeHtml(p.ContractNo || '-')}</div>
+            <div class="text-[10px] text-slate-400 font-mono-code">Ver: ${escapeHtml(p.DocVersion || 'v1.0')}</div>
+          </td>
+          <td class="py-3 px-3">
+            <div class="font-bold text-slate-900 text-xs">${escapeHtml(p.ContractTitle)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(p.Category || 'ทั่วไป')} • 📍 ${escapeHtml(p.Location || 'พิกัดโครงการ')}</div>
+            ${p.ContractFileURL ? `<a href="${escapeHtml(p.ContractFileURL)}" target="_blank" class="text-[10px] text-indigo-600 hover:underline inline-flex items-center gap-1 font-mono-code mt-0.5">📎 เปิดดูไฟล์สัญญา ↗</a>` : ''}
+          </td>
+          <td class="py-3 px-3">
+            <div class="font-semibold text-slate-800">${escapeHtml(p.ContractorName)}</div>
+            <div class="text-[11px] text-slate-500 font-mono-code">📞 ${escapeHtml(p.ContractorPhone || '-')}</div>
+          </td>
+          <td class="py-3 px-3 text-right font-mono-code font-bold text-slate-900">
+            ฿${formatCurrency(budget)}
+          </td>
+          <td class="py-3 px-3 text-center">
+            ${modeBadge}
+          </td>
+          <td class="py-3 px-3 text-center">
+            <div class="font-bold text-amber-800 font-mono-code">${retPct}%</div>
+            <div class="text-[10px] text-slate-400 font-mono-code">(฿${formatCurrency(retAmt)})</div>
+          </td>
+          <td class="py-3 px-3 text-center whitespace-nowrap">
+            ${statusBadge}
+          </td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <div class="flex items-center justify-end gap-1.5">
+              <button type="button" onclick="FMMS.handleSelectActiveProject('${p.ProjectID}'); FMMS.switchPilotSubTab('milestones');"
+                class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer" title="จัดการงวดงานและการเบิกจ่าย">
+                📋 งวดงาน
+              </button>
+              ${canManage ? `
+                <button type="button" onclick="FMMS.editPilotProject('${p.ProjectID}')"
+                  class="bg-slate-100 hover:bg-slate-200 text-slate-800 px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer" title="แก้ไขข้อมูลสัญญา">
+                  ✏️ แก้ไข
+                </button>
+              ` : ''}
+              ${Number(actor.roleLevel) === 3 ? `
+                <button type="button" onclick="FMMS.deletePilotProject('${p.ProjectID}')"
+                  class="bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-300 px-2 py-1 rounded text-xs font-semibold transition cursor-pointer" title="ลบโครงการนี้">
+                  🗑
+                </button>
+              ` : ''}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function handleRetentionPresetChange(val) {
+    const customContainer = document.getElementById('prjCustomRetentionContainer');
+    if (customContainer) {
+      if (val === 'custom') {
+        customContainer.classList.remove('hidden');
+      } else {
+        customContainer.classList.add('hidden');
+      }
+    }
+    calculateProjectRetentionPreview();
+  }
+
+  function calculateProjectRetentionPreview() {
+    const budget = Number(getVal('prjTotalBudget') || 0);
+    const preset = getVal('prjRetentionPreset');
+    let percent = 5;
+
+    if (preset === 'custom') {
+      percent = Number(getVal('prjCustomRetentionPercent') || 0);
+    } else {
+      percent = Number(preset || 0);
+    }
+
+    const calculatedAmt = (budget * percent) / 100;
+    const calcInput = document.getElementById('prjCalculatedRetentionAmount');
+    if (calcInput) {
+      calcInput.value = calculatedAmt.toFixed(2);
+    }
+  }
+
+  function openCreateProjectModal() {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2.5) {
+      showToast('จำกัดสิทธิ์เฉพาะฝ่ายบัญชีหรือผู้บริหาร', 'เฉพาะระดับ 2.5 (บัญชี) หรือระดับ 3 (Admin / Executive) เท่านั้นที่สามารถเพิ่มโครงการได้', 'warning');
+      return;
+    }
+
+    setVal('prjEditId', '');
+    setText('pilotProjectModalTitle', 'เพิ่มสัญญาโครงการนำร่องใหม่ (Create Pilot Project)');
+    const form = document.getElementById('pilotProjectForm');
+    if (form) form.reset();
+
+    setVal('prjContractNo', 'TWPP-CONT-' + UtilitiesDateYear() + '/' + Math.floor(100 + Math.random() * 900));
+    setVal('prjTotalBudget', '');
+    setVal('prjRetentionPreset', '5');
+    handleRetentionPresetChange('5');
+
+    const modal = document.getElementById('pilotProjectModal');
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function editPilotProject(projectId) {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2.5) {
+      showToast('จำกัดสิทธิ์เฉพาะฝ่ายบัญชีหรือผู้บริหาร', 'คุณไม่มีสิทธิ์แก้ไขข้อมูลสัญญาโครงการ', 'warning');
+      return;
+    }
+
+    const p = (state.db.projects || []).find(function(item) { return item.ProjectID === projectId; });
+    if (!p) return;
+
+    // Check Collision Lock
+    const locked = acquireItemLock(projectId, 'PROJECT', p.ContractTitle || projectId);
+    if (!locked) return; // Prevent concurrent edit!
+
+    setVal('prjEditId', p.ProjectID);
+    setText('pilotProjectModalTitle', 'แก้ไขสัญญาโครงการ: ' + p.ProjectID + ' (' + (p.ContractNo || '') + ')');
+    setVal('prjContractNo', p.ContractNo || '');
+    setVal('prjCategory', p.Category || 'ปรับปรุงอาคาร & ตกแต่ง');
+    setVal('prjContractTitle', p.ContractTitle || '');
+    setVal('prjContractorName', p.ContractorName || '');
+    setVal('prjContractorPhone', p.ContractorPhone || '');
+    setVal('prjTotalBudget', p.TotalBudget || '');
+    setVal('prjPaymentMode', p.PaymentMode || 'MILESTONE_INSTALLMENTS');
+    setVal('prjStartDate', p.StartDate || '');
+    setVal('prjEndDate', p.EndDate || '');
+    setVal('prjWarrantyMonths', p.WarrantyMonths || 12);
+    setVal('prjContractFileURL', p.ContractFileURL || '');
+
+    const retPct = Number(p.RetentionPercent !== undefined ? p.RetentionPercent : 5);
+    if ([0, 3, 5, 10].includes(retPct)) {
+      setVal('prjRetentionPreset', String(retPct));
+      handleRetentionPresetChange(String(retPct));
+    } else {
+      setVal('prjRetentionPreset', 'custom');
+      handleRetentionPresetChange('custom');
+      setVal('prjCustomRetentionPercent', retPct);
+    }
+    calculateProjectRetentionPreview();
+
+    const modal = document.getElementById('pilotProjectModal');
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closePilotProjectModal() {
+    const modal = document.getElementById('pilotProjectModal');
+    if (modal) modal.classList.add('hidden');
+    if (state.activeEditingItem) {
+      releaseItemLock(state.activeEditingItem.targetId);
+    }
+  }
+
+  async function handleSavePilotProjectSubmit(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2.5) {
+      showToast('จำกัดสิทธิ์เฉพาะฝ่ายบัญชีหรือผู้บริหาร', 'เฉพาะระดับ 2.5 (บัญชี) หรือระดับ 3 (Admin / Executive) เท่านั้นที่สามารถบันทึกได้', 'error');
+      return;
+    }
+
+    const editId = getVal('prjEditId');
+    const contractNo = String(getVal('prjContractNo') || '').trim();
+    const category = getVal('prjCategory');
+    const title = String(getVal('prjContractTitle') || '').trim();
+    const contractor = String(getVal('prjContractorName') || '').trim();
+    const phone = String(getVal('prjContractorPhone') || '').trim();
+    const totalBudget = Number(getVal('prjTotalBudget') || 0);
+    const paymentMode = getVal('prjPaymentMode');
+    const startDate = getVal('prjStartDate');
+    const endDate = getVal('prjEndDate');
+    const warranty = Number(getVal('prjWarrantyMonths') || 12);
+    const fileUrl = String(getVal('prjContractFileURL') || '').trim();
+
+    const preset = getVal('prjRetentionPreset');
+    const retPercent = preset === 'custom' ? Number(getVal('prjCustomRetentionPercent') || 0) : Number(preset || 0);
+    const retAmount = (totalBudget * retPercent) / 100;
+    const now = getIsoNow();
+    const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
+
+    let projectObj = null;
+
+    if (editId) {
+      projectObj = (state.db.projects || []).find(function(p) { return p.ProjectID === editId; });
+      if (projectObj) {
+        projectObj.ContractNo = contractNo;
+        projectObj.Category = category;
+        projectObj.ContractTitle = title;
+        projectObj.ContractorName = contractor;
+        projectObj.ContractorPhone = phone;
+        projectObj.TotalBudget = totalBudget;
+        projectObj.RetentionPercent = retPercent;
+        projectObj.RetentionAmount = retAmount;
+        projectObj.PaymentMode = paymentMode;
+        projectObj.StartDate = startDate;
+        projectObj.EndDate = endDate;
+        projectObj.WarrantyMonths = warranty;
+        projectObj.ContractFileURL = fileUrl;
+        projectObj.UpdatedAt = now;
+        projectObj.UpdatedBy = operatorStamp;
+      }
+    } else {
+      const newId = 'PRJ-' + UtilitiesDateYear() + '-' + String(Math.floor(100 + Math.random() * 900));
+      projectObj = {
+        ProjectID: newId,
+        DocVersion: 'v1.0',
+        ContractNo: contractNo,
+        Category: category,
+        ContractTitle: title,
+        Location: 'พื้นที่โครงการ',
+        ContractorName: contractor,
+        ContractorPhone: phone,
+        TotalBudget: totalBudget,
+        RetentionPercent: retPercent,
+        RetentionAmount: retAmount,
+        PaymentMode: paymentMode,
+        StartDate: startDate,
+        EndDate: endDate,
+        WarrantyMonths: warranty,
+        ContractFileURL: fileUrl,
+        Status: 'Contract Signed',
+        CreatedAt: now,
+        CreatedBy: operatorStamp,
+        UpdatedAt: now,
+        UpdatedBy: operatorStamp
+      };
+      if (!Array.isArray(state.db.projects)) state.db.projects = [];
+      state.db.projects.unshift(projectObj);
+
+      // Auto-generate initial milestone(s) if none exist
+      if (paymentMode === 'LUMP_SUM_100') {
+        const lumpMilestone = {
+          MilestoneID: newId + '-MS01',
+          ProjectID: newId,
+          MilestoneNo: 1,
+          MilestoneTitle: 'งวดเดียว 100%: ส่งมอบงานเสร็จสมบูรณ์ตามสัญญา',
+          Description: 'ส่งมอบงานครบถ้วน ทดสอบระบบ และลงนามตรวจรับ 100%',
+          Percentage: 100,
+          Amount: totalBudget,
+          RetentionDeducted: retAmount,
+          NetPayable: totalBudget - retAmount,
+          DueDate: endDate || startDate,
+          WorkStatus: 'Pending',
+          PaymentStatus: 'Unpaid',
+          InspectionDate: '',
+          InspectorName: '',
+          InspectionPhotos: [],
+          PaymentDate: '',
+          PaidBy: '',
+          PaymentSlipURL: '',
+          PaymentVoucherNo: '',
+          UpdatedAt: now,
+          UpdatedBy: operatorStamp
+        };
+        if (!Array.isArray(state.db.milestones)) state.db.milestones = [];
+        state.db.milestones.push(lumpMilestone);
+      }
+    }
+
+    persistDatabase();
+    closePilotProjectModal();
+    renderPilotViews();
+    showToast('บันทึกสัญญาสำเร็จ', 'บันทึกโครงการ ' + projectObj.ProjectID + ' (' + projectObj.ContractTitle + ') เรียบร้อยแล้ว', 'success');
+
+    // Sync to Google Sheets
+    try {
+      postToGasBackend('savePilotProject', {
+        project: projectObj
+      }).then(function() {
+        showCloudSyncConfirmation({
+          docId: projectObj.ProjectID,
+          docType: 'สัญญาโครงการนำร่อง (Sheet: Pilot_Projects)',
+          actionTitle: 'บันทึกโครงการ/สัญญาสู่ Google Sheets',
+          version: projectObj.DocVersion || 'v1.0',
+          details: projectObj.ContractTitle + ' สัญญา: ' + projectObj.ContractNo + ' วงเงิน ฿' + formatCurrency(totalBudget)
+        });
+      }).catch(function(err) {
+        console.warn('Sync pilot project warning:', err);
+      });
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+  }
+
+  async function deletePilotProject(projectId) {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 3) {
+      showToast('จำกัดสิทธิ์เฉพาะ Admin หรือผู้บริหาร', 'คุณไม่มีสิทธิ์ลบโครงการ', 'error');
+      return;
+    }
+
+    const confirmed = confirm('⚠️ ยืนยันการลบโครงการ ' + projectId + ' หรือไม่?\n\nข้อมูลโครงการและงวดงานทั้งหมดจะถูกลบออกจากฐานข้อมูลอย่างถาวร');
+    if (!confirmed) return;
+
+    state.db.projects = (state.db.projects || []).filter(function(p) { return p.ProjectID !== projectId; });
+    state.db.milestones = (state.db.milestones || []).filter(function(m) { return m.ProjectID !== projectId; });
+
+    if (state.selectedProjectId === projectId) {
+      state.selectedProjectId = null;
+    }
+
+    persistDatabase();
+    renderPilotViews();
+    showToast('ลบโครงการเรียบร้อย', 'ลบโครงการ ' + projectId + ' ออกจากระบบแล้ว', 'success');
+
+    try {
+      postToGasBackend('deletePilotProject', { projectId: projectId });
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+  }
+
+  function populateActiveProjectDropdown() {
+    const select = document.getElementById('pilotActiveProjectSelect');
+    if (!select) return;
+
+    const projects = state.db.projects || [];
+    if (projects.length === 0) {
+      select.innerHTML = '<option value="">-- ยังไม่มีโครงการในระบบ --</option>';
+      return;
+    }
+
+    if (!state.selectedProjectId || !projects.some(function(p) { return p.ProjectID === state.selectedProjectId; })) {
+      state.selectedProjectId = projects[0].ProjectID;
+    }
+
+    select.innerHTML = projects.map(function(p) {
+      const isSel = p.ProjectID === state.selectedProjectId ? 'selected' : '';
+      return `<option value="${p.ProjectID}" ${isSel}>${escapeHtml(p.ProjectID)} - ${escapeHtml(p.ContractTitle)} (สัญญา: ${escapeHtml(p.ContractNo || '-')})</option>`;
+    }).join('');
+  }
+
+  function handleSelectActiveProject(projectId) {
+    state.selectedProjectId = projectId;
+    renderPilotMilestonesTable();
+  }
+
+  function renderPilotMilestonesTable() {
+    const bannerEl = document.getElementById('pilotSelectedProjectBanner');
+    const tbody = document.getElementById('pilotMilestonesTableBody');
+    const summaryBadge = document.getElementById('pilotMilestonesSummaryBadge');
+    if (!tbody) return;
+
+    const projects = state.db.projects || [];
+    const activeProject = projects.find(function(p) { return p.ProjectID === state.selectedProjectId; }) || projects[0];
+
+    if (!activeProject) {
+      if (bannerEl) bannerEl.innerHTML = '<div class="text-center py-4 text-slate-400">กรุณาเลือกโครงการจากรายการด้านบน</div>';
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-8 text-slate-400">ยังไม่มีงวดงาน</td></tr>';
+      return;
+    }
+
+    state.selectedProjectId = activeProject.ProjectID;
+    const allMilestones = state.db.milestones || [];
+    const projectMilestones = allMilestones.filter(function(m) { return m.ProjectID === activeProject.ProjectID; });
+
+    // Calculate Project Progress & Completion %
+    let paidCount = 0;
+    let approvedCount = 0;
+    let totalMilestoneAmount = 0;
+    let totalPaidNet = 0;
+    let totalRetentionHeld = 0;
+
+    projectMilestones.forEach(function(m) {
+      totalMilestoneAmount += Number(m.Amount || 0);
+      if (m.PaymentStatus === 'Paid') {
+        paidCount++;
+        totalPaidNet += Number(m.NetPayable || (Number(m.Amount || 0) - Number(m.RetentionDeducted || 0)));
+        totalRetentionHeld += Number(m.RetentionDeducted || 0);
+      }
+      if (m.WorkStatus === 'Inspected & Approved') {
+        approvedCount++;
+      }
+    });
+
+    const progressPct = projectMilestones.length > 0 ? Math.round((approvedCount / projectMilestones.length) * 100) : 0;
+    const paymentProgressPct = activeProject.TotalBudget > 0 ? Math.round((totalPaidNet / activeProject.TotalBudget) * 100) : 0;
+
+    if (bannerEl) {
+      bannerEl.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono-code bg-indigo-100 text-indigo-800 font-bold px-2 py-0.5 rounded">${escapeHtml(activeProject.ProjectID)}</span>
+              <span class="text-xs font-mono-code text-slate-500">สัญญา: ${escapeHtml(activeProject.ContractNo || '-')}</span>
+              <span class="text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-mono-code">${activeProject.PaymentMode === 'LUMP_SUM_100' ? 'จ่ายก้อนเดียว 100%' : 'แบ่งจ่ายตามงวดงาน'}</span>
+            </div>
+            <h4 class="text-base font-bold text-slate-900 mt-1">${escapeHtml(activeProject.ContractTitle)}</h4>
+            <div class="text-xs text-slate-500 mt-0.5">👷 ผู้รับเหมา: <strong>${escapeHtml(activeProject.ContractorName)}</strong> | วงเงินสัญญา: <strong class="text-indigo-900 font-mono-code font-bold">฿${formatCurrency(activeProject.TotalBudget)}</strong></div>
+          </div>
+          <div class="text-right text-xs">
+            <div class="font-bold text-slate-700">หักเงินประกันผลงาน (Retention): <span class="text-amber-800 font-mono-code">${Number(activeProject.RetentionPercent || 5)}%</span></div>
+            <div class="text-slate-500 font-mono-code text-[11px]">สะสมแล้ว: <strong class="text-amber-700">฿${formatCurrency(totalRetentionHeld)}</strong></div>
+          </div>
+        </div>
+
+        <!-- Progress Bar Strip -->
+        <div class="space-y-1.5 pt-1">
+          <div class="flex justify-between text-xs font-semibold text-slate-700">
+            <span>ความคืบหน้าการตรวจรับงาน: ${progressPct}% (${approvedCount}/${projectMilestones.length} งวด)</span>
+            <span>เบิกจ่ายแล้ว: ${paymentProgressPct}% (฿${formatCurrency(totalPaidNet)} จาก ฿${formatCurrency(activeProject.TotalBudget)})</span>
+          </div>
+          <div class="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex">
+            <div class="bg-teal-500 h-full transition-all duration-500" style="width: ${progressPct}%" title="ผ่านการตรวจรับ ${progressPct}%"></div>
+            <div class="bg-emerald-600 h-full transition-all duration-500" style="width: ${paymentProgressPct}%" title="จ่ายเงินแล้ว ${paymentProgressPct}%"></div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (summaryBadge) {
+      summaryBadge.textContent = projectMilestones.length + ' งวดงาน (' + approvedCount + ' ผ่านตรวจรับ / ' + paidCount + ' จ่ายแล้ว)';
+    }
+
+    if (projectMilestones.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="9" class="text-center py-10 text-slate-400">
+            <div>ยังไม่มีการกำหนดงวดงานสำหรับโครงการนี้</div>
+            <div class="text-[11px] text-slate-500 mt-1">ฝ่ายบัญชีสามารถกดปุ่ม "+ เพิ่มงวดงานใหม่" เพื่อกำหนดรายละเอียดและแบ่งงวดเงินได้</div>
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const actor = getCurrentActor();
+    const isEngineer = Number(actor.roleLevel) === 2 || Number(actor.roleLevel) === 3;
+    const isAccount = Number(actor.roleLevel) === 2.5 || Number(actor.roleLevel) === 3;
+
+    tbody.innerHTML = projectMilestones.map(function(m) {
+      const amt = Number(m.Amount || 0);
+      const retDeducted = Number(m.RetentionDeducted || (amt * Number(activeProject.RetentionPercent || 5) / 100));
+      const netPayable = Number(m.NetPayable || (amt - retDeducted));
+
+      const isInspected = m.WorkStatus === 'Inspected & Approved';
+      const isPaid = m.PaymentStatus === 'Paid';
+
+      const workBadge = isInspected
+        ? `<span class="px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 font-bold inline-flex items-center gap-1">✓ ตรวจรับแล้ว</span>`
+        : m.WorkStatus === 'Rejected'
+          ? `<span class="px-2 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 font-bold">❌ สั่งแก้ไขงาน</span>`
+          : `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium">⏳ รอดำเนินการ</span>`;
+
+      const payBadge = isPaid
+        ? `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold inline-flex items-center gap-1">💳 จ่ายแล้ว</span>`
+        : isInspected
+          ? `<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-bold">⏳ รอคำสั่งจ่าย</span>`
+          : `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-400">ยังไม่ถึงกำหนด</span>`;
+
+      return `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-3 px-3 font-mono-code font-bold text-slate-800 whitespace-nowrap">
+            #${m.MilestoneNo || 1}
+          </td>
+          <td class="py-3 px-3">
+            <div class="font-bold text-slate-900">${escapeHtml(m.MilestoneTitle)}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(m.Description || '-')}</div>
+            <div class="text-[10px] text-slate-400 font-mono-code mt-0.5">กำหนดส่ง: ${m.DueDate || '-'}</div>
+          </td>
+          <td class="py-3 px-3 text-right font-mono-code font-bold text-slate-700">
+            ${Number(m.Percentage || 0)}%
+          </td>
+          <td class="py-3 px-3 text-right font-mono-code font-bold text-slate-900">
+            ฿${formatCurrency(amt)}
+          </td>
+          <td class="py-3 px-3 text-right font-mono-code font-bold text-amber-700">
+            -฿${formatCurrency(retDeducted)}
+          </td>
+          <td class="py-3 px-3 text-right font-mono-code font-bold text-emerald-800">
+            ฿${formatCurrency(netPayable)}
+          </td>
+          <td class="py-3 px-3 text-center whitespace-nowrap">
+            ${workBadge}
+            ${isInspected && m.InspectorName ? `<div class="text-[10px] text-slate-500 mt-0.5">${escapeHtml(m.InspectorName)}</div>` : ''}
+          </td>
+          <td class="py-3 px-3 text-center whitespace-nowrap">
+            ${payBadge}
+            ${isPaid && m.PaymentVoucherNo ? `<div class="text-[10px] text-emerald-700 font-mono-code mt-0.5">${escapeHtml(m.PaymentVoucherNo)}</div>` : ''}
+          </td>
+          <td class="py-3 px-3 text-right whitespace-nowrap">
+            <div class="flex items-center justify-end gap-1.5">
+              <!-- Engineer Inspection Button -->
+              ${isEngineer && !isInspected ? `
+                <button type="button" onclick="FMMS.openMilestoneInspectionModal('${m.MilestoneID}')"
+                  class="bg-teal-700 hover:bg-teal-600 text-white px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer" title="วิศวกรตรวจรับงานงวดนี้">
+                  🔍 ตรวจรับ
+                </button>
+              ` : ''}
+
+              <!-- Accounting Payment Button (3-Way Match Check: Requires Inspection first!) -->
+              ${isAccount && isInspected && !isPaid ? `
+                <button type="button" onclick="FMMS.openMilestonePaymentModal('${m.MilestoneID}')"
+                  class="bg-emerald-700 hover:bg-emerald-600 text-white px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer" title="ฝ่ายบัญชีสั่งจ่ายเงินงวดและแนบสลิป">
+                  💳 สั่งจ่าย
+                </button>
+              ` : ''}
+
+              <!-- A4 Official Certificate Preview -->
+              <button type="button" onclick="FMMS.openMilestonePrintModal('${m.MilestoneID}')"
+                class="bg-slate-900 hover:bg-slate-800 text-white px-2.5 py-1 rounded text-xs font-medium transition cursor-pointer" title="เปิดพรีวิวใบตรวจรับและสั่งจ่ายมาตรฐาน A4">
+                📄 A4
+              </button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function openAddMilestoneModal() {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2.5) {
+      showToast('จำกัดสิทธิ์เฉพาะฝ่ายบัญชีหรือผู้บริหาร', 'คุณไม่มีสิทธิ์กำหนดงวดเงินสัญญา', 'warning');
+      return;
+    }
+
+    if (!state.selectedProjectId) {
+      showToast('ไม่ได้เลือกโครงการ', 'กรุณาเลือกโครงการจากรายการด้านบนก่อนเพิ่มงวดงาน', 'warning');
+      return;
+    }
+
+    const projects = state.db.projects || [];
+    const activeProject = projects.find(function(p) { return p.ProjectID === state.selectedProjectId; });
+    if (!activeProject) return;
+
+    const allMilestones = state.db.milestones || [];
+    const projectMilestones = allMilestones.filter(function(m) { return m.ProjectID === activeProject.ProjectID; });
+    const nextSeq = projectMilestones.length + 1;
+
+    const msTitle = prompt('ระบุชื่องวดงานที่ ' + nextSeq + ':', 'งวดที่ ' + nextSeq + ': ส่งมอบงานตามข้อตกลงสัญญา');
+    if (!msTitle) return;
+
+    const rawPct = prompt('ระบุร้อยละ (%) ค่างวดงาน (เช่น 25, 30, 50):', '25');
+    const pct = Number(rawPct || 0);
+    if (pct <= 0 || pct > 100) {
+      showToast('ร้อยละไม่ถูกต้อง', 'กรุณาระบุร้อยละระหว่าง 1 ถึง 100', 'warning');
+      return;
+    }
+
+    const amount = (Number(activeProject.TotalBudget || 0) * pct) / 100;
+    const retDeducted = (amount * Number(activeProject.RetentionPercent || 5)) / 100;
+    const netPayable = amount - retDeducted;
+    const now = getIsoNow();
+
+    const newMilestone = {
+      MilestoneID: activeProject.ProjectID + '-MS' + String(nextSeq).padStart(2, '0'),
+      ProjectID: activeProject.ProjectID,
+      MilestoneNo: nextSeq,
+      MilestoneTitle: msTitle,
+      Description: 'ดำเนินงานตามขอบเขตสัญญา งวดที่ ' + nextSeq,
+      Percentage: pct,
+      Amount: amount,
+      RetentionDeducted: retDeducted,
+      NetPayable: netPayable,
+      DueDate: activeProject.EndDate || activeProject.StartDate || '',
+      WorkStatus: 'Pending',
+      PaymentStatus: 'Unpaid',
+      InspectionDate: '',
+      InspectorName: '',
+      InspectionPhotos: [],
+      PaymentDate: '',
+      PaidBy: '',
+      PaymentSlipURL: '',
+      PaymentVoucherNo: '',
+      UpdatedAt: now,
+      UpdatedBy: actor.userId + ' (' + actor.fullName + ')'
+    };
+
+    if (!Array.isArray(state.db.milestones)) state.db.milestones = [];
+    state.db.milestones.push(newMilestone);
+    persistDatabase();
+    renderPilotMilestonesTable();
+    showToast('เพิ่มงวดงานสำเร็จ', 'เพิ่มงวดที่ ' + nextSeq + ' (฿' + formatCurrency(amount) + ') เรียบร้อยแล้ว', 'success');
+
+    // Sync to GAS
+    try {
+      const updatedMs = state.db.milestones.filter(function(m) { return m.ProjectID === activeProject.ProjectID; });
+      postToGasBackend('saveProjectMilestones', {
+        projectId: activeProject.ProjectID,
+        milestones: updatedMs
+      });
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+  }
+
+  function openMilestoneInspectionModal(milestoneId) {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2) {
+      showToast('จำกัดสิทธิ์เฉพาะวิศวกรผู้ควบคุมงาน', 'ช่างหน้างานไม่มีสิทธิ์ตรวจรับงวดงาน', 'error');
+      return;
+    }
+
+    const m = (state.db.milestones || []).find(function(item) { return item.MilestoneID === milestoneId; });
+    if (!m) return;
+
+    // Check collision lock!
+    const locked = acquireItemLock(milestoneId, 'MILESTONE_INSP', m.MilestoneTitle || milestoneId);
+    if (!locked) return;
+
+    setVal('inspMilestoneId', m.MilestoneID);
+    setText('inspMilestoneHeaderTitle', 'งวดที่ ' + (m.MilestoneNo || 1) + ': ' + m.MilestoneTitle);
+    setText('inspMilestoneHeaderDetails', 'ยอดเงินงวด: ฿' + formatCurrency(m.Amount) + ' | สัญญา: ' + m.ProjectID);
+    setVal('inspDate', UtilitiesDateToday());
+    setVal('inspNotes', m.InspectorNotes || '');
+
+    state.activeEditingPhotos = Array.isArray(m.InspectionPhotos) ? [...m.InspectionPhotos] : [];
+    renderMilestoneInspectionPhotosPreview();
+
+    const modal = document.getElementById('milestoneInspectionModal');
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeMilestoneInspectionModal() {
+    const modal = document.getElementById('milestoneInspectionModal');
+    if (modal) modal.classList.add('hidden');
+    if (state.activeEditingItem) {
+      releaseItemLock(state.activeEditingItem.targetId);
+    }
+  }
+
+  function handleMilestonePhotoUpload(event) {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    if (!Array.isArray(state.activeEditingPhotos)) state.activeEditingPhotos = [];
+    const availableSlots = 5 - state.activeEditingPhotos.length;
+    if (availableSlots <= 0) {
+      showToast('แนบภาพครบ 5 ภาพแล้ว', 'สามารถแนบภาพตรวจรับได้สูงสุดไม่เกิน 5 ภาพต่อหนึ่งงวดงาน', 'warning');
+      return;
+    }
+
+    let filesToProcess = Array.from(files).slice(0, availableSlots);
+    filesToProcess.forEach(function(file) {
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+          const maxDim = 1280;
+          let width = img.width;
+          let height = img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          // Watermark
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.75)';
+          ctx.fillRect(0, height - 28, width, 28);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = '12px monospace';
+          ctx.fillText('FMMS PILOT INSPECTION | ' + formatThaiDateTime(getIsoNow()), 10, height - 10);
+
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          state.activeEditingPhotos.push(dataUrl);
+          renderMilestoneInspectionPhotosPreview();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    event.target.value = '';
+  }
+
+  function renderMilestoneInspectionPhotosPreview() {
+    const container = document.getElementById('inspPhotoGallery');
+    const countEl = document.getElementById('inspPhotoCountText');
+    if (!container) return;
+
+    const photos = state.activeEditingPhotos || [];
+    if (countEl) countEl.textContent = photos.length + ' / 5 ภาพ';
+
+    if (photos.length === 0) {
+      container.innerHTML = '<span class="col-span-5 text-slate-400 text-xs py-3">ยังไม่มีภาพถ่ายตรวจรับ (แนบได้สูงสุด 5 ภาพ)</span>';
+      return;
+    }
+
+    container.innerHTML = photos.map(function(url, idx) {
+      return `
+        <div class="relative group rounded border border-slate-300 overflow-hidden bg-white h-16 flex items-center justify-center">
+          <img src="${url}" class="w-full h-full object-cover">
+          <button type="button" onclick="FMMS.removeMilestoneInspectionPhoto(${idx})"
+            class="absolute top-0.5 right-0.5 bg-rose-600 hover:bg-rose-700 text-white w-4 h-4 rounded-full flex items-center justify-center text-[10px] shadow" title="ลบภาพนี้">✕</button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function removeMilestoneInspectionPhoto(idx) {
+    if (state.activeEditingPhotos && idx >= 0 && idx < state.activeEditingPhotos.length) {
+      state.activeEditingPhotos.splice(idx, 1);
+      renderMilestoneInspectionPhotosPreview();
+    }
+  }
+
+  async function handleMilestoneInspectionSubmit(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2) {
+      showToast('จำกัดสิทธิ์เฉพาะวิศวกรผู้ควบคุมงาน', 'คุณไม่มีสิทธิ์ตรวจรับงวดงาน', 'error');
+      return;
+    }
+
+    const msId = getVal('inspMilestoneId');
+    const status = getVal('inspWorkStatus');
+    const inspDate = getVal('inspDate');
+    const notes = String(getVal('inspNotes') || '').trim();
+
+    const m = (state.db.milestones || []).find(function(item) { return item.MilestoneID === msId; });
+    if (!m) return;
+
+    const now = getIsoNow();
+    m.WorkStatus = status;
+    m.InspectionDate = inspDate || now;
+    m.InspectorName = actor.fullName;
+    m.InspectorNotes = notes;
+    m.InspectionPhotos = state.activeEditingPhotos || [];
+    m.UpdatedAt = now;
+    m.UpdatedBy = actor.userId + ' (' + actor.fullName + ')';
+
+    persistDatabase();
+    closeMilestoneInspectionModal();
+    renderPilotMilestonesTable();
+    showToast('บันทึกการตรวจรับสำเร็จ', 'ตรวจรับงวดงาน ' + m.MilestoneID + ' เรียบร้อยแล้ว พร้อมส่งต่อให้ฝ่ายบัญชี', 'success');
+
+    // Sync to GAS
+    try {
+      postToGasBackend('inspectMilestone', {
+        milestoneId: msId,
+        inspection: {
+          WorkStatus: status,
+          InspectionDate: inspDate,
+          InspectorName: actor.fullName,
+          InspectorNotes: notes,
+          InspectionPhotos: m.InspectionPhotos
+        }
+      });
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+  }
+
+  function openMilestonePaymentModal(milestoneId) {
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2.5) {
+      showToast('จำกัดสิทธิ์เฉพาะฝ่ายบัญชีหรือผู้บริหาร', 'เฉพาะระดับ 2.5 (บัญชี) หรือระดับ 3 (ผู้บริหาร) เท่านั้นที่สั่งจ่ายเงินได้', 'error');
+      return;
+    }
+
+    const m = (state.db.milestones || []).find(function(item) { return item.MilestoneID === milestoneId; });
+    if (!m) return;
+
+    // 3-Way Match Guard
+    if (m.WorkStatus !== 'Inspected & Approved') {
+      showToast('ยังไม่สามารถสั่งจ่ายได้', 'งวดงานนี้ยังไม่ผ่านการตรวจรับจากวิศวกรผู้ควบคุมงานตามหลัก 3-Way Match', 'warning');
+      return;
+    }
+
+    // Check collision lock!
+    const locked = acquireItemLock(milestoneId, 'MILESTONE_PAY', m.MilestoneTitle || milestoneId);
+    if (!locked) return;
+
+    setVal('payMilestoneId', m.MilestoneID);
+    setText('payMilestoneTitle', 'งวดที่ ' + (m.MilestoneNo || 1) + ': ' + m.MilestoneTitle);
+    setText('payRawAmountText', '฿' + formatCurrency(m.Amount));
+    setText('payRetentionDeductedText', '- ฿' + formatCurrency(m.RetentionDeducted));
+    setText('payNetPayableText', '฿' + formatCurrency(m.NetPayable));
+
+    setVal('payVoucherNo', 'PV-' + UtilitiesDateYear() + '/' + Math.floor(100 + Math.random() * 900));
+    setVal('payDate', UtilitiesDateToday());
+
+    state.activePaymentSlip = m.PaymentSlipURL || null;
+    const previewContainer = document.getElementById('paySlipPreviewContainer');
+    const previewImg = document.getElementById('paySlipPreviewImg');
+    if (previewContainer && previewImg) {
+      if (state.activePaymentSlip) {
+        previewImg.src = state.activePaymentSlip;
+        previewContainer.classList.remove('hidden');
+      } else {
+        previewContainer.classList.add('hidden');
+      }
+    }
+
+    const modal = document.getElementById('milestonePaymentModal');
+    if (modal) modal.classList.remove('hidden');
+  }
+
+  function closeMilestonePaymentModal() {
+    const modal = document.getElementById('milestonePaymentModal');
+    if (modal) modal.classList.add('hidden');
+    if (state.activeEditingItem) {
+      releaseItemLock(state.activeEditingItem.targetId);
+    }
+  }
+
+  function handlePaymentSlipUpload(event) {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = function(e) {
+      const img = new Image();
+      img.onload = function() {
+        const maxDim = 1200;
+        let width = img.width;
+        let height = img.height;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, width, height);
+
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+        state.activePaymentSlip = dataUrl;
+
+        const previewContainer = document.getElementById('paySlipPreviewContainer');
+        const previewImg = document.getElementById('paySlipPreviewImg');
+        if (previewContainer && previewImg) {
+          previewImg.src = dataUrl;
+          previewContainer.classList.remove('hidden');
+        }
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    event.target.value = '';
+  }
+
+  function removePaymentSlip() {
+    state.activePaymentSlip = null;
+    const previewContainer = document.getElementById('paySlipPreviewContainer');
+    if (previewContainer) previewContainer.classList.add('hidden');
+  }
+
+  async function handleMilestonePaymentSubmit(e) {
+    if (e && e.preventDefault) e.preventDefault();
+    const actor = getCurrentActor();
+    if (Number(actor.roleLevel) < 2.5) {
+      showToast('จำกัดสิทธิ์เฉพาะฝ่ายบัญชีหรือผู้บริหาร', 'คุณไม่มีสิทธิ์สั่งจ่ายเงิน', 'error');
+      return;
+    }
+
+    const msId = getVal('payMilestoneId');
+    const voucherNo = String(getVal('payVoucherNo') || '').trim();
+    const payDate = getVal('payDate');
+
+    const m = (state.db.milestones || []).find(function(item) { return item.MilestoneID === msId; });
+    if (!m) return;
+
+    const now = getIsoNow();
+    const operatorStamp = actor.userId + ' (' + actor.fullName + ')';
+
+    m.PaymentStatus = 'Paid';
+    m.PaymentVoucherNo = voucherNo;
+    m.PaymentDate = payDate || now;
+    m.PaidBy = operatorStamp;
+    m.PaymentSlipURL = state.activePaymentSlip || '';
+    m.UpdatedAt = now;
+    m.UpdatedBy = operatorStamp;
+
+    persistDatabase();
+    closeMilestonePaymentModal();
+    renderPilotViews();
+    showToast('บันทึกการสั่งจ่ายสำเร็จ', 'จ่ายเงินงวด ' + m.MilestoneID + ' ยอดสุทธิ ฿' + formatCurrency(m.NetPayable) + ' เรียบร้อยแล้ว', 'success');
+
+    // Sync to GAS
+    try {
+      postToGasBackend('payoutMilestone', {
+        milestoneId: msId,
+        payout: {
+          PaymentVoucherNo: voucherNo,
+          PaymentDate: payDate,
+          PaidBy: operatorStamp,
+          PaymentSlipURL: m.PaymentSlipURL
+        }
+      });
+    } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
+  }
+
+  function renderPilotRetentionTable() {
+    const tbody = document.getElementById('pilotRetentionTableBody');
+    if (!tbody) return;
+
+    const projects = state.db.projects || [];
+    const milestones = state.db.milestones || [];
+
+    if (projects.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" class="text-center py-8 text-slate-400">ยังไม่มีข้อมูลสัญญาโครงการ</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = projects.map(function(p) {
+      const budget = Number(p.TotalBudget || 0);
+      const retPct = Number(p.RetentionPercent !== undefined ? p.RetentionPercent : 5);
+
+      const prjMilestones = milestones.filter(function(m) { return m.ProjectID === p.ProjectID; });
+      let paidNet = 0;
+      let retHeld = 0;
+
+      prjMilestones.forEach(function(m) {
+        if (m.PaymentStatus === 'Paid') {
+          paidNet += Number(m.NetPayable || 0);
+          retHeld += Number(m.RetentionDeducted || 0);
+        }
+      });
+
+      const remainingBudget = Math.max(0, budget - (paidNet + retHeld));
+      const warrantyStatus = p.Status === 'Completed'
+        ? '<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono-code text-[11px]">ปลดล็อกแล้ว</span>'
+        : p.Status === 'Warranty Period'
+          ? '<span class="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[11px]">🛡️ รอครบกำหนดประกัน</span>'
+          : '<span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono-code text-[11px]">กำลังก่อสร้าง/ปรับปรุง</span>';
+
+      return `
+        <tr class="hover:bg-slate-50 transition">
+          <td class="py-2.5 px-3">
+            <div class="font-bold text-slate-900">${escapeHtml(p.ProjectID)}</div>
+            <div class="text-[11px] text-slate-500 font-mono-code">${escapeHtml(p.ContractNo || '-')}</div>
+          </td>
+          <td class="py-2.5 px-3 font-semibold text-slate-800">
+            ${escapeHtml(p.ContractorName)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono-code font-bold text-slate-900">
+            ฿${formatCurrency(budget)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono-code font-bold text-amber-800">
+            ${retPct}%
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono-code font-bold text-amber-700 bg-amber-50/50">
+            ฿${formatCurrency(retHeld)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono-code font-bold text-emerald-800">
+            ฿${formatCurrency(paidNet)}
+          </td>
+          <td class="py-2.5 px-3 text-right font-mono-code font-bold text-slate-600">
+            ฿${formatCurrency(remainingBudget)}
+          </td>
+          <td class="py-2.5 px-3 text-center font-mono-code text-xs">
+            ${p.WarrantyMonths || 12} เดือน
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            ${warrantyStatus}
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function exportPilotFinancialsToCSV() {
+    const headers = ['ProjectID', 'ContractNo', 'ContractTitle', 'ContractorName', 'TotalBudget', 'RetentionPercent', 'RetentionAmountHeld', 'NetPaid', 'RemainingBudget', 'WarrantyMonths', 'Status'];
+    const projects = state.db.projects || [];
+    const milestones = state.db.milestones || [];
+
+    const rows = projects.map(function(p) {
+      const budget = Number(p.TotalBudget || 0);
+      const retPct = Number(p.RetentionPercent !== undefined ? p.RetentionPercent : 5);
+      const prjMilestones = milestones.filter(function(m) { return m.ProjectID === p.ProjectID; });
+      let paidNet = 0;
+      let retHeld = 0;
+      prjMilestones.forEach(function(m) {
+        if (m.PaymentStatus === 'Paid') {
+          paidNet += Number(m.NetPayable || 0);
+          retHeld += Number(m.RetentionDeducted || 0);
+        }
+      });
+      const remaining = Math.max(0, budget - (paidNet + retHeld));
+
+      return [
+        p.ProjectID,
+        p.ContractNo || '-',
+        p.ContractTitle || '-',
+        p.ContractorName || '-',
+        budget,
+        retPct,
+        retHeld,
+        paidNet,
+        remaining,
+        p.WarrantyMonths || 12,
+        p.Status || 'In Progress'
+      ];
+    });
+
+    downloadCSV('FMMS_Pilot_Financial_Retention_Report.csv', headers, rows);
+  }
+
+  function openMilestonePrintModal(milestoneId) {
+    const m = (state.db.milestones || []).find(function(item) { return item.MilestoneID === milestoneId; });
+    if (!m) return;
+    const p = (state.db.projects || []).find(function(item) { return item.ProjectID === m.ProjectID; }) || {};
+    const container = document.getElementById('a4PaperContainer');
+    const modal = document.getElementById('memoPrintModal');
+    if (!container || !modal) return;
+
+    if (window.FMMS_A4_TEMPLATES && typeof window.FMMS_A4_TEMPLATES.renderMilestoneA4Table === 'function') {
+      container.innerHTML = window.FMMS_A4_TEMPLATES.renderMilestoneA4Table({
+        milestone: m,
+        project: p,
+        orgName: state.config.orgName,
+        formatCurrency: formatCurrency,
+        formatThaiDateOnly: formatThaiDateOnly,
+        formatThaiDateTime: formatThaiDateTime
+      });
+    }
+
+    currentMemoZoom = 1.0;
+    updateMemoZoomDisplay();
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+  }
+
+  function UtilitiesDateYear() {
+    return new Date().getFullYear();
+  }
+
+  function UtilitiesDateToday() {
+    return new Date().toISOString().split('T')[0];
+  }
+
+
+  /**
+   * ==========================================================================
+   * LINE MESSAGING API ALERT ENGINE (v3.1.0-ENT)
+   * ==========================================================================
+   */
+  async function testLineAlert() {
+    const token = String(getVal('cfgLineToken') || state.config.lineToken || '').trim();
+    const targetId = String(getVal('cfgLineTargetId') || state.config.lineTargetId || '').trim();
+
+    if (!token || !targetId) {
+      showToast('กรุณาระบุข้อมูล LINE ให้ครบ', 'โปรดระบุ LINE Channel Access Token และ LINE Target ID', 'warning');
+      return;
+    }
+
+    const testBtn = document.getElementById('btnTestLineAlert');
+    if (testBtn) {
+      testBtn.disabled = true;
+      testBtn.innerHTML = '<span>⏳</span> กำลังส่งทดสอบ...';
+    }
+
+    showToast('กำลังส่งทดสอบ LINE...', 'กำลังเชื่อมต่อไปยัง LINE Messaging API Push Gateway', 'info');
+
+    try {
+      const res = await postToGasBackend('testLineNotification', {
+        token: token,
+        targetId: targetId
+      });
+
+      if (res && res.ok) {
+        showToast('ส่งแจ้งเตือน LINE สำเร็จ!', 'ระบบได้รับสัญญาณตอบรับจาก LINE เรียบร้อยแล้ว (200 OK)', 'success');
+      } else {
+        showToast('ส่งแจ้งเตือน LINE ไม่สำเร็จ', (res && res.message) || 'กรุณาตรวจสอบ Channel Access Token และ Target ID', 'error');
+      }
+    } catch (err) {
+      showToast('เกิดข้อผิดพลาดในการเชื่อมต่อ LINE', err.message || String(err), 'error');
+    } finally {
+      if (testBtn) {
+        testBtn.disabled = false;
+        testBtn.innerHTML = '<span>🔔</span> ทดสอบส่งแจ้งเตือน LINE';
+      }
+    }
+  }
+
+  /**
+   * ==========================================================================
+   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.0-ENT)
+   * ==========================================================================
+   */
+  function showUserTaskWelcomePopup(user) {
+    if (!user) {
+      user = state.session;
+    }
+    if (!user) return;
+    const modal = document.getElementById('userTaskWelcomeModal');
+    if (!modal) return;
+
+    const roleLevel = Number(user.RoleLevel || (state.session && state.session.roleLevel) || 1);
+    const userId = user.UserID || (state.session && state.session.userId) || '';
+    const userName = user.FullName || (state.session && state.session.fullName) || user.Username || '';
+
+    // Set Greeting & Role Badge
+    const greetingEl = document.getElementById('welcomeUserGreeting');
+    if (greetingEl) {
+      greetingEl.textContent = 'ยินดีต้อนรับ ' + userName;
+    }
+
+    const roleBadgeEl = document.getElementById('welcomeUserRoleBadge');
+    const avatarEl = document.getElementById('welcomeUserAvatar');
+    let roleTitle = 'ระดับ ' + roleLevel;
+    let avatarIcon = '👤';
+    let targetView = 'role1';
+
+    if (roleLevel === 1) {
+      roleTitle = 'ระดับ 1 - ช่างหน้างาน';
+      avatarIcon = '🔧';
+      targetView = 'role1';
+    } else if (roleLevel === 2) {
+      roleTitle = 'ระดับ 2 - วิศวกรผู้ควบคุม';
+      avatarIcon = '📐';
+      targetView = 'role2';
+    } else if (roleLevel === 2.5) {
+      roleTitle = 'ระดับ 2.5 - ฝ่ายบัญชีและการเงิน';
+      avatarIcon = '💼';
+      targetView = 'pilot';
+    } else if (roleLevel === 3) {
+      roleTitle = (user.Username === 'admin' || userId === 'USR-2026-0001') ? 'ระดับ 3 - ผู้ดูแลระบบ (Admin)' : 'ระดับ 3 - ผู้บริหารระดับสูง';
+      avatarIcon = '👑';
+      targetView = 'role3';
+    }
+
+    if (roleBadgeEl) roleBadgeEl.textContent = roleTitle;
+    if (avatarEl) avatarEl.textContent = avatarIcon;
+
+    // Filter pending items based on role
+    const tasks = (state.db && state.db.tasks) || [];
+    const memos = (state.db && state.db.memos) || [];
+    const milestones = (state.db && state.db.milestones) || [];
+    const deletedIds = state.deletedTaskIds || [];
+
+    const activeTasks = tasks.filter(function(t) { return !deletedIds.includes(t.TaskID); });
+
+    let pendingItems = [];
+
+    if (roleLevel === 1) {
+      // Role 1 Technician: Unclosed tasks assigned to them or unassigned
+      const techTasks = activeTasks.filter(function(t) {
+        if (t.Status === 'Closed') return false;
+        const isAssigned = (t.AssignedContractorID === userId) ||
+          (t.AssignedContractorName && t.AssignedContractorName.includes(userName)) ||
+          (user.Username === 'tech01');
+        return isAssigned;
+      });
+
+      const listToUse = (techTasks.length > 0) ? techTasks : activeTasks.filter(function(t) { return t.Status !== 'Closed'; });
+
+      listToUse.forEach(function(t) {
+        pendingItems.push({
+          type: 'TASK',
+          id: t.TaskID,
+          title: t.Title || 'ใบงานซ่อมบำรุง',
+          subtitle: 'สถานที่: ' + (t.Location || '-') + ' | ความเร่งด่วน: ' + (t.Priority || 'Normal'),
+          status: t.Status || 'In Progress',
+          actionText: 'ดูใบงาน & บันทึกผล',
+          actionFn: "FMMS.closeUserTaskWelcomeModal(); FMMS.openRepairTrackingModal('" + t.TaskID + "')"
+        });
+      });
+
+    } else if (roleLevel === 2) {
+      // Role 2 Supervisor: Tasks pending approval or completed awaiting sign-off, and uninspected milestones
+      const supTasks = activeTasks.filter(function(t) {
+        return (t.Status === 'Pending Level 2 Approval' || isTaskPendingBudget(t) || t.Status === 'Completed');
+      });
+
+      supTasks.forEach(function(t) {
+        const isCompl = (t.Status === 'Completed');
+        pendingItems.push({
+          type: 'TASK',
+          id: t.TaskID,
+          title: t.Title || 'ใบงานซ่อมบำรุง',
+          subtitle: (isCompl ? 'ช่างดำเนินการเสร็จสิ้นแล้ว - รอวิศวกรตรวจรับปิดงาน' : 'งบประมาณ: ฿' + formatCurrency(t.EstCost)) + ' | ' + (t.Location || '-'),
+          status: t.Status || 'รอตรวจสอบ',
+          actionText: isCompl ? 'ตรวจรับปิดงาน' : 'ตรวจสอบ/แก้ไข',
+          actionFn: "FMMS.closeUserTaskWelcomeModal(); FMMS.openRepairTrackingModal('" + t.TaskID + "')"
+        });
+      });
+
+      const uninspectedMilestones = milestones.filter(function(m) { return m.WorkStatus !== 'Inspected & Approved'; });
+      uninspectedMilestones.forEach(function(m) {
+        pendingItems.push({
+          type: 'MILESTONE',
+          id: m.MilestoneID,
+          title: 'งวดที่ ' + m.MilestoneNo + ': ' + m.MilestoneTitle,
+          subtitle: 'โครงการ: ' + m.ProjectID + ' | มูลค่า: ฿' + formatCurrency(m.Amount),
+          status: m.WorkStatus || 'รอตรวจรับงวดงาน',
+          actionText: 'ตรวจรับงวดงาน',
+          actionFn: "FMMS.closeUserTaskWelcomeModal(); FMMS.switchView('pilot'); FMMS.openMilestoneInspectionModal('" + m.MilestoneID + "')"
+        });
+      });
+
+    } else if (roleLevel === 2.5) {
+      // Role 2.5 Accounting: Inspected milestones awaiting payout
+      const payableMilestones = milestones.filter(function(m) {
+        return (m.WorkStatus === 'Inspected & Approved') && (m.PaymentStatus !== 'Paid');
+      });
+
+      payableMilestones.forEach(function(m) {
+        pendingItems.push({
+          type: 'PAYOUT',
+          id: m.MilestoneID,
+          title: 'เบิกจ่ายงวดที่ ' + m.MilestoneNo + ': ' + m.MilestoneTitle,
+          subtitle: 'โครงการ: ' + m.ProjectID + ' | สั่งจ่ายสุทธิ: ฿' + formatCurrency(m.NetPayable || m.Amount),
+          status: 'ผ่านการตรวจรับแล้ว (รอเบิกจ่าย)',
+          actionText: 'สั่งจ่ายเงินงวด',
+          actionFn: "FMMS.closeUserTaskWelcomeModal(); FMMS.switchView('pilot'); FMMS.openMilestonePaymentModal('" + m.MilestoneID + "')"
+        });
+      });
+
+    } else if (roleLevel === 3) {
+      // Role 3 Executive & Admin: Pending approval memos & high-priority items
+      const pendingMemos = memos.filter(function(m) { return m.ApprovalStatus === 'Pending Approval'; });
+      pendingMemos.forEach(function(m) {
+        pendingItems.push({
+          type: 'MEMO',
+          id: m.MemoID,
+          title: m.Subject || ('ขออนุมัติงบ: ' + m.TaskID),
+          subtitle: 'เสนอโดย: ' + (m.RequestedBy || '-') + ' | งบประมาณ: ฿' + formatCurrency(m.EstimatedBudget),
+          status: 'รอผู้บริหารลงนามอนุมัติ',
+          actionText: 'พิจารณาอนุมัติ',
+          actionFn: "FMMS.closeUserTaskWelcomeModal(); FMMS.switchView('role3'); FMMS.openMemoPrintModal('" + m.MemoID + "')"
+        });
+      });
+
+      // If Admin, also append any completed tasks awaiting final close
+      if (user.Username === 'admin' || userId === 'USR-2026-0001') {
+        const waitingTasks = activeTasks.filter(function(t) { return t.Status === 'Completed'; });
+        waitingTasks.forEach(function(t) {
+          pendingItems.push({
+            type: 'TASK',
+            id: t.TaskID,
+            title: t.Title,
+            subtitle: 'ช่างซ่อมเสร็จแล้ว - รอตรวจรับและปิดงาน | สถานที่: ' + (t.Location || '-'),
+            status: 'Completed (รอปิดงาน)',
+            actionText: 'ดูสถานะใบงาน',
+            actionFn: "FMMS.closeUserTaskWelcomeModal(); FMMS.openRepairTrackingModal('" + t.TaskID + "')"
+          });
+        });
+      }
+    }
+
+    // Update Counter Badges
+    const badgeEl = document.getElementById('welcomePendingBadge');
+    if (badgeEl) {
+      badgeEl.textContent = pendingItems.length + ' รายการ';
+      badgeEl.className = pendingItems.length > 0 ?
+        'px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 font-mono-code' :
+        'px-2 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-300 font-mono-code';
+    }
+
+    // Populate Container
+    const container = document.getElementById('welcomeTaskListContainer');
+    if (container) {
+      if (pendingItems.length === 0) {
+        container.innerHTML = 
+          '<div class="text-center py-8 px-4 bg-emerald-50/60 rounded-xl border border-emerald-200">' +
+            '<div class="w-14 h-14 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-2xl mb-3 shadow-sm">' +
+              '✨' +
+            '</div>' +
+            '<h4 class="text-sm font-bold text-emerald-900 mb-1">ยอดเยี่ยม! ไม่มีงานค้างในความรับผิดชอบของคุณในขณะนี้</h4>' +
+            '<p class="text-xs text-emerald-700 max-w-md mx-auto">' +
+              'ทุกรายการงานได้รับการประมวลผลเรียบร้อยแล้ว คุณสามารถเข้าสู่หน้าหลักเพื่อเริ่มสร้างงานใหม่หรือตรวจสอบรายงาน' +
+            '</p>' +
+          '</div>';
+      } else {
+        container.innerHTML = pendingItems.slice(0, 10).map(function(item) {
+          let badgeColor = 'bg-amber-100 text-amber-800 border-amber-300';
+          let icon = '📋';
+          if (item.type === 'TASK') {
+            badgeColor = 'bg-blue-100 text-blue-800 border-blue-300';
+            icon = '🔧';
+          } else if (item.type === 'MEMO') {
+            badgeColor = 'bg-purple-100 text-purple-800 border-purple-300';
+            icon = '📝';
+          } else if (item.type === 'PAYOUT') {
+            badgeColor = 'bg-emerald-100 text-emerald-800 border-emerald-300';
+            icon = '💰';
+          } else if (item.type === 'MILESTONE') {
+            badgeColor = 'bg-teal-100 text-teal-800 border-teal-300';
+            icon = '🏗️';
+          }
+
+          return '<div class="bg-white p-3.5 rounded-xl border border-slate-200 hover:border-teal-400 hover:shadow-md transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">' +
+              '<div class="flex items-start gap-3 min-w-0">' +
+                '<div class="w-9 h-9 rounded-lg bg-slate-100 border border-slate-200 flex items-center justify-center text-lg flex-shrink-0">' +
+                  icon +
+                '</div>' +
+                '<div class="min-w-0">' +
+                  '<div class="flex items-center gap-2 flex-wrap">' +
+                    '<span class="font-mono-code font-bold text-xs text-slate-900">' + escapeHtml(item.id) + '</span>' +
+                    '<span class="px-2 py-0.5 rounded text-[10px] font-semibold border ' + badgeColor + '">' +
+                      escapeHtml(item.status) +
+                    '</span>' +
+                  '</div>' +
+                  '<h5 class="text-xs font-bold text-slate-800 truncate mt-0.5">' + escapeHtml(item.title) + '</h5>' +
+                  '<p class="text-[11px] text-slate-500 truncate">' + escapeHtml(item.subtitle) + '</p>' +
+                '</div>' +
+              '</div>' +
+              '<button type="button" onclick="' + item.actionFn + '" class="w-full sm:w-auto px-3 py-1.5 bg-slate-900 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold transition whitespace-nowrap shadow-sm flex items-center justify-center gap-1">' +
+                '<span>' + item.actionText + '</span>' +
+                '<span>→</span>' +
+              '</button>' +
+            '</div>';
+        }).join('');
+      }
+    }
+
+    // Footer quick actions button
+    const footerActions = document.getElementById('welcomeFooterQuickActions');
+    if (footerActions) {
+      let queueTitle = 'ไปยังคิวงานทั้งหมด';
+      if (roleLevel === 1) queueTitle = 'ไปยังหน้างานช่าง (Role 1)';
+      else if (roleLevel === 2) queueTitle = 'ไปยังคิวงานวิศวกร (Role 2)';
+      else if (roleLevel === 2.5) queueTitle = 'ไปยังส่วนงวดงาน & การเงิน (Pilot)';
+      else if (roleLevel === 3) queueTitle = 'ไปยังหน้าจอผู้บริหาร (Role 3)';
+
+      footerActions.innerHTML = 
+        '<button type="button" onclick="FMMS.closeUserTaskWelcomeModal(); FMMS.switchView(\'' + targetView + '\')" class="px-4 py-2 text-xs font-bold text-white bg-teal-600 hover:bg-teal-700 rounded-lg shadow transition flex items-center gap-1.5">' +
+          '<span>' + queueTitle + '</span>' +
+          '<span>🚀</span>' +
+        '</button>';
+    }
+
+    // Show modal
+    modal.classList.remove('hidden');
+  }
+
+  function closeUserTaskWelcomeModal() {
+    const modal = document.getElementById('userTaskWelcomeModal');
+    if (modal) {
+      modal.classList.add('hidden');
+    }
+  }
+
+    return {
     fillLoginPreset: fillLoginPreset,
     handleLoginSubmit: handleLoginSubmit,
     logout: logout,
@@ -6135,9 +7748,54 @@ const FMMS = (function() {
     saveTrackingProgress: saveTrackingProgress,
     showAlreadyApprovedPopup: showAlreadyApprovedPopup,
     filterExecutiveCards: filterExecutiveCards,
+    selectRoleForLogin: selectRoleForLogin,
     init: init,
     getState: function() { return state; },
-    persistDatabase: persistDatabase
+    persistDatabase: persistDatabase,
+    initLivePresenceEngine: initLivePresenceEngine,
+    updateLivePresence: updateLivePresence,
+    openOnlineUsersModal: openOnlineUsersModal,
+    closeOnlineUsersModal: closeOnlineUsersModal,
+    acquireItemLock: acquireItemLock,
+    releaseItemLock: releaseItemLock,
+    closeItemLockWarningModal: closeItemLockWarningModal,
+    initIdleAutoSaveDetector: initIdleAutoSaveDetector,
+    autoSaveActiveDraft: autoSaveActiveDraft,
+    renderPilotViews: renderPilotViews,
+    switchPilotSubTab: switchPilotSubTab,
+    renderPilotProjectsTable: renderPilotProjectsTable,
+    calculateProjectRetentionPreview: calculateProjectRetentionPreview,
+    handleRetentionPresetChange: handleRetentionPresetChange,
+    openCreateProjectModal: openCreateProjectModal,
+    editPilotProject: editPilotProject,
+    closePilotProjectModal: closePilotProjectModal,
+    handleSavePilotProjectSubmit: handleSavePilotProjectSubmit,
+    deletePilotProject: deletePilotProject,
+    populateActiveProjectDropdown: populateActiveProjectDropdown,
+    handleSelectActiveProject: handleSelectActiveProject,
+    renderPilotMilestonesTable: renderPilotMilestonesTable,
+    openAddMilestoneModal: openAddMilestoneModal,
+    openMilestoneInspectionModal: openMilestoneInspectionModal,
+    closeMilestoneInspectionModal: closeMilestoneInspectionModal,
+    handleMilestonePhotoUpload: handleMilestonePhotoUpload,
+    removeMilestoneInspectionPhoto: removeMilestoneInspectionPhoto,
+    handleMilestoneInspectionSubmit: handleMilestoneInspectionSubmit,
+    openMilestonePaymentModal: openMilestonePaymentModal,
+    closeMilestonePaymentModal: closeMilestonePaymentModal,
+    handlePaymentSlipUpload: handlePaymentSlipUpload,
+    removePaymentSlip: removePaymentSlip,
+    handleMilestonePaymentSubmit: handleMilestonePaymentSubmit,
+    renderPilotRetentionTable: renderPilotRetentionTable,
+    exportPilotFinancialsToCSV: exportPilotFinancialsToCSV,
+    openMilestonePrintModal: openMilestonePrintModal,
+    fitMemoToScreen: fitMemoToScreen,
+    toggleMemoViewMode: toggleMemoViewMode,
+    handleDeleteCurrentUserFromForm: handleDeleteCurrentUserFromForm,
+    testLineAlert: testLineAlert,
+    showUserTaskWelcomePopup: showUserTaskWelcomePopup,
+    closeUserTaskWelcomeModal: closeUserTaskWelcomeModal,
+    postToGasBackend: postToGasBackend,
+    showToast: showToast
   };
 })();
 
