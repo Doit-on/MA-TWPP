@@ -7,7 +7,7 @@
   'use strict';
 
   const env = globalScope.__ENV__ || {};
-  const APP_VERSION = env.SYSTEM_VERSION || 'v3.2.0-ENT';
+  const APP_VERSION = env.SYSTEM_VERSION || 'v3.2.1-ENT';
   const APP_UPDATED = env.RELEASE_DATE || '2026-12-29';
   const ENTITY_ID = env.ENTITY_ID || 'ENT-TWP';
   const IS_DEV = Boolean(env.IS_DEV);

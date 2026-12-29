@@ -21,19 +21,36 @@
 
   function renderPhotoRows(urls, labelPrefix, emptyText) {
     if (!urls || urls.length === 0) {
-      return '<div style="padding:6px;text-align:center;color:#64748b;font-size:11pt;">' + esc(emptyText) + '</div>';
+      return '<div style="padding:8px;text-align:center;color:#64748b;font-size:11pt;">' + esc(emptyText) + '</div>';
     }
-    const cols = 5;
-    const cells = [];
-    for (let i = 0; i < Math.min(urls.length, cols); i++) {
-      cells.push(
-        '<td style="width:20%;border:1px solid #cbd5e1;padding:3px;text-align:center;vertical-align:top;background:#ffffff;">' +
-        '  <img src="' + esc(urls[i]) + '" alt="' + esc(labelPrefix + ' ' + (i + 1)) + '" style="width:100%;height:54px;object-fit:cover;display:block;border-radius:2px;">' +
-        '  <div style="font-size:9pt;color:#475569;margin-top:2px;">' + esc(labelPrefix) + ' #' + (i + 1) + '</div>' +
-        '</td>'
-      );
+    const count = urls.length;
+    const cols = count <= 4 ? 2 : 3;
+    const maxH = count <= 2 ? 190 : (count <= 4 ? 165 : 145);
+    const colWidth = (100 / cols).toFixed(2) + '%';
+    const rows = [];
+
+    for (let r = 0; r < count; r += cols) {
+      const cells = [];
+      for (let c = 0; c < cols; c++) {
+        const idx = r + c;
+        if (idx < count) {
+          const safeUrl = esc(urls[idx]);
+          const caption = esc(labelPrefix) + ' #' + (idx + 1);
+          cells.push(
+            '<td style="width:' + colWidth + ';border:1px solid #cbd5e1;padding:6px;text-align:center;vertical-align:middle;background:#ffffff;">' +
+            '  <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:3px;padding:4px;text-align:center;">' +
+            '    <img src="' + safeUrl + '" alt="' + caption + '" onclick="window.FMMS && FMMS.openImagePreviewModal && FMMS.openImagePreviewModal(this.src, \'' + caption + '\')" style="width:auto;max-width:100%;max-height:' + maxH + 'px;height:auto;object-fit:contain;display:block;margin:0 auto;border-radius:2px;cursor:pointer;">' +
+            '  </div>' +
+            '  <div style="font-size:9.5pt;color:#475569;margin-top:4px;font-weight:600;">' + caption + '</div>' +
+            '</td>'
+          );
+        } else {
+          cells.push('<td style="width:' + colWidth + ';border:1px solid #cbd5e1;background:#f8fafc;"></td>');
+        }
+      }
+      rows.push('<tr style="break-inside:avoid;page-break-inside:avoid;">' + cells.join('') + '</tr>');
     }
-    return '<table style="width:100%;border-collapse:collapse;table-layout:fixed;"><tr>' + cells.join('') + '</tr></table>';
+    return '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' + rows.join('') + '</table>';
   }
 
   function renderHeaderTable(subtitle, docTitle, orgName, metaLines) {

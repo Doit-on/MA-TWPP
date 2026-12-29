@@ -3,7 +3,7 @@
 - **App Name:** Facility Maintenance Management System (FMMS Enterprise)
 - **Entity ID:** `ENT-TWP`
 - **Profile:** Profile A — Zero-Build WebApp (HTML5 + Vanilla ES6+ + Tailwind CDN) + Google Apps Script (GAS)
-- **Current Release:** `v3.2.0-ENT (2026-12-29)`
+- **Current Release:** `v3.2.1-ENT (2026-12-29)`
 - **Master Standard Alignment:** Antigravity WebApp Master Standard `v2.2.7`
 - **Lifecycle Stage:** `Staging` (Ready for GAS New Version Deploy & GitHub Pages Push → `Production`)
 
@@ -38,13 +38,15 @@
 ---
 
 ## [DONE]
-- **`v3.2.0-ENT (2026-12-29)` — Contractor Performance Evaluation & Cost-per-Unit Benchmark Report (GAS + Frontend Full Release):**
+- **`v3.2.1-ENT (2026-12-29)` — Uncropped A4 Field Photo Evidence Fix (Frontend-Only Patch, Zero GAS Redeploy):**
+  - Updated `renderPhotoRows()` in `assets/a4-templates.js` from cramped `height:54px; object-fit:cover` to full uncropped `object-fit:contain` in balanced 2–3 column Semantic `<table>` rows (`max-height: 145–190px`, `break-inside: avoid`) with click-to-zoom preview.
+- **`v3.2.1-ENT (2026-12-29)` — Contractor Performance Evaluation & Cost-per-Unit Benchmark Report (GAS + Frontend Full Release):**
   - **Backend (`ContractorEval.gs` + `Code.gs`):** Added append-only `Contractor_Evaluations` sheet schema, `saveContractorEvaluation` (Role >= 2 RBAC, LockService < 1s, Formula-Injection Shield, server-side KPI/grade calculation) and `deleteContractorEvaluation` (Role >= 3 Soft-Delete).
   - **Frontend (`assets/contractor-eval.js` + `assets/contractor-eval-a4.js`):** Added Executive Sub-Tab `⭐ ประเมินผลงานผู้รับเหมา` + quick evaluation buttons on Completed Tasks & Pilot Projects; supports flexible units (`ตร.ม.`, `เมตร`, `จุด`, `ชุด`, `เครื่อง`, `รายการ`), live Actual vs Planned Days, `฿/หน่วย` comparison, 4-dimension weighted Grade (`A/B/C/D`), Contractor Benchmark comparison table, Formal Thai A4 Reports (TH Sarabun Semantic `<table>`), and UTF-8 BOM CSV export.
-- **`v3.2.0-ENT (2026-12-29)` — Zero-Trust Security Hardening (GAS + Frontend Full Sync):**
+- **`v3.2.1-ENT (2026-12-29)` — Zero-Trust Security Hardening (GAS + Frontend Full Sync):**
   - **Backend (`Code.gs`):** Blocked unauthenticated `GET ?action=bootstrap`, removed `bootstrap` from `publicActions` (now strictly requires HMAC-SHA256 Session Token via `doPost`), removed `spreadsheetId`/`driveFolderId` from public `doGet`/`pingHealth`, and stripped secret keys from `System_Settings` for non-Admin users.
   - **Frontend (`index.html`, `app.js`):** Removed public "สแกน QR ตั้งค่าเครื่องใหม่" and API URL inputs from Landing Page & Login overlay (restricted strictly to Admin Role 3 post-login), blocked public `?gas=`/`?g=`/`?provision=` Phishing overrides, enforced strict `https://script.google.com/macros/s/<ID>/exec` domain whitelist, and switched `syncFromGasBackend()` to authenticated `POST bootstrap` post-login only.
-- **`v3.2.0-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
+- **`v3.2.1-ENT (2026-12-29)` — Pastel Minimal × Bento Grid UI & Show/Hide Password Toggle (Frontend-Only Release, Zero GAS Redeploy Needed):**
   - Added accessible `44x44px` Show/Hide eye toggle buttons (`FMMS_THEME.togglePassword`) on `#loginPassword`, `#cfgLineToken`, and auto-enhanced password inputs.
   - Upgraded `assets/theme-pastel.css` to Pastel Minimal × Bento Grid High-Contrast Flat Widgets (`24px` rounded cards, Deep Forest `#264336` hero KPI card, warm canvas `#F3ECE6`, zero heavy borders/shadows, Light & Dark mode).
 - **`v3.1.0-ENT (2026-12-29)` — Master Standard v2.2.7 Upgrade (3-Step Security Shield, Dual User Manual & UI Visual Craft):**
