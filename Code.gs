@@ -46,7 +46,7 @@ const CONFIG = {
   })(),
   SYSTEM_NAME: 'FMMS - Data MA TWPP',
   ENTITY_ID: 'ENT-TWP',
-  VERSION: '3.1.6-ENT',
+  VERSION: '3.2.0-ENT',
   RELEASE_DATE: '2026-12-29',
   TIMEZONE: 'Asia/Bangkok',
   SHEETS: {
@@ -60,7 +60,8 @@ const CONFIG = {
     SETTINGS: 'System_Settings',
     PROJECTS: 'Pilot_Projects',
     MILESTONES: 'Project_Milestones',
-    SECURITY_LOGS: 'Security_Audit_Log'
+    SECURITY_LOGS: 'Security_Audit_Log',
+    EVALUATIONS: 'Contractor_Evaluations'
   }
 };
 
@@ -124,6 +125,13 @@ const SCHEMAS = {
   ],
   Security_Audit_Log: [
     'timestamp', 'event_type', 'actor_masked', 'entity_id', 'action', 'status', 'detail'
+  ],
+  Contractor_Evaluations: [
+    'EvalID', 'SourceType', 'RefID', 'RefTitle', 'ContractorName', 'Category',
+    'StartDate', 'PlannedEndDate', 'ActualEndDate', 'PlannedDays', 'ActualDays', 'DelayDays',
+    'WorkQty', 'WorkUnit', 'EstCost', 'ActualCost', 'CostPerUnit', 'EstCostPerUnit',
+    'ScoreQuality', 'ScoreTimeliness', 'ScoreValue', 'ScoreSafety', 'TotalScore', 'Grade',
+    'Recommendation', 'EvaluatorNotes', 'EvaluatedBy', 'EvaluatedAt', 'UpdatedAt', 'UpdatedBy'
   ]
 };
 
@@ -321,6 +329,12 @@ function doPost(e) {
       case 'testLineNotification':
         result = handleTestLineNotification(payload, actor);
         break;
+      case 'saveContractorEvaluation':
+        result = handleSaveContractorEvaluation(payload, actor);
+        break;
+      case 'deleteContractorEvaluation':
+        result = handleDeleteContractorEvaluation(payload, actor);
+        break;
       default:
         throw new Error('Unknown API action: ' + action);
     }
@@ -471,6 +485,8 @@ function handleBootstrap(params, startTime, actor) {
     .filter(function(r) { return !isRowSoftDeleted(r); });
   const milestones = sheetToObjects(ss.getSheetByName(CONFIG.SHEETS.MILESTONES))
     .filter(function(r) { return !isRowSoftDeleted(r); });
+  const evalSheet = ss.getSheetByName(CONFIG.SHEETS.EVALUATIONS);
+  const evaluations = evalSheet ? sheetToObjects(evalSheet).filter(function(r) { return !isRowSoftDeleted(r); }) : [];
 
   return {
     ok: true,
@@ -485,7 +501,8 @@ function handleBootstrap(params, startTime, actor) {
       logs: logs,
       settings: settings,
       projects: projects,
-      milestones: milestones
+      milestones: milestones,
+      evaluations: evaluations
     },
     resources: isAdmin ? {
       spreadsheetId: CONFIG.SPREADSHEET_ID,

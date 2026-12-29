@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * FMMS ENTERPRISE - CLIENT APPLICATION CONTROLLER (app.js)
- * Facility Maintenance Management System (FMMS Enterprise v3.1.6-ENT)
+ * Facility Maintenance Management System (FMMS Enterprise v3.2.0-ENT)
  * ============================================================================
  * Bound Resources:
  * - Google Sheets (Data MA TWPP): Loaded from .env (GOOGLE_SHEET_ID)
@@ -61,7 +61,8 @@ const FMMS = (function() {
       schedules: [],
       memos: [],
       costs: [],
-      logs: []
+      logs: [],
+      evaluations: []
     }
   };
 
@@ -74,9 +75,9 @@ const FMMS = (function() {
   function init() {
     try {
       const hV = document.getElementById('headerSysVersion');
-      if (hV) hV.textContent = 'v3.1.6-ENT (2026-12-29)';
+      if (hV) hV.textContent = 'v3.2.0-ENT (2026-12-29)';
       const lV = document.getElementById('landingBuildVer');
-      if (lV) lV.textContent = 'v3.1.6-ENT (2026-12-29)';
+      if (lV) lV.textContent = 'v3.2.0-ENT (2026-12-29)';
     } catch (_) { console.warn('[FMMS Non-Fatal Handled]:', _); }
     try {
       // Clear legacy permanent deletion blocklist so live Google Sheet records are never suppressed
@@ -86,6 +87,18 @@ const FMMS = (function() {
     try { initDeviceId(); } catch (e) { console.warn('initDeviceId error:', e); }
     try { loadConfig(); } catch (e) { console.warn('loadConfig error:', e); }
     try { loadOrSeedDatabase(); } catch (e) { console.warn('loadOrSeedDatabase error:', e); }
+    try {
+      if (window.FMMS_CONTRACTOR_EVAL) {
+        window.FMMS_CONTRACTOR_EVAL.init({
+          getDb: function() { return state.db; },
+          getSession: function() { return state.session; },
+          getOrgName: function() { return (state.config && state.config.orgName) || DEFAULT_CONFIG.orgName; },
+          post: postToGasBackend,
+          persist: persistDatabase,
+          showToast: showToast
+        });
+      }
+    } catch (e) { console.warn('contractorEval init error:', e); }
     try { checkUrlProvisioningParams(); } catch (e) { console.warn('checkUrlProvisioningParams error:', e); }
     try { startLiveClock(); } catch (e) { console.warn('startLiveClock error:', e); }
     try { renderAllViews(); } catch (e) { console.warn('renderAllViews error:', e); }
@@ -870,6 +883,9 @@ const FMMS = (function() {
         }
         if (json.data.schedules && json.data.schedules.length > 0) state.db.schedules = json.data.schedules;
         if (json.data.logs && json.data.logs.length > 0) state.db.logs = json.data.logs;
+        if (Array.isArray(json.data.projects) && json.data.projects.length > 0) state.db.projects = json.data.projects;
+        if (Array.isArray(json.data.milestones) && json.data.milestones.length > 0) state.db.milestones = json.data.milestones;
+        if (Array.isArray(json.data.evaluations)) state.db.evaluations = json.data.evaluations;
         persistDatabase();
         renderAllViews();
         updateApprovalAlertBadge();
@@ -2433,6 +2449,10 @@ const FMMS = (function() {
                 class="bg-teal-700 hover:bg-teal-600 text-white font-medium py-2.5 px-3 rounded text-xs transition flex items-center gap-1 cursor-pointer">
                 <span>📷 ดูรูป/ค่าใช้จ่าย</span>
               </button>
+              <button type="button" onclick="window.FMMS_CONTRACTOR_EVAL && window.FMMS_CONTRACTOR_EVAL.openModal('TASK','${task.TaskID}')"
+                class="bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 px-3 rounded text-xs transition flex items-center gap-1 cursor-pointer">
+                <span>⭐ ประเมินผู้รับเหมา</span>
+              </button>
             </div>
           </div>
         ` : (task.Status === 'Approved' || task.Status === 'In Progress') ? `
@@ -3112,7 +3132,8 @@ const FMMS = (function() {
     const tabs = {
       memos: document.getElementById('execSubViewMemos'),
       cards: document.getElementById('execSubViewCards'),
-      report: document.getElementById('execSubViewReport')
+      report: document.getElementById('execSubViewReport'),
+      eval: document.getElementById('execSubViewEval')
     };
     Object.keys(tabs).forEach(function(k) {
       if (tabs[k]) {
@@ -3129,7 +3150,8 @@ const FMMS = (function() {
     const btns = {
       memos: document.getElementById('execSubTabBtnMemos'),
       cards: document.getElementById('execSubTabBtnCards'),
-      report: document.getElementById('execSubTabBtnReport')
+      report: document.getElementById('execSubTabBtnReport'),
+      eval: document.getElementById('execSubTabBtnEval')
     };
     Object.keys(btns).forEach(function(k) {
       const btn = btns[k];
@@ -3143,6 +3165,7 @@ const FMMS = (function() {
 
     if (tabKey === 'cards') renderExecutivePipelineCards();
     if (tabKey === 'report') { renderExecutiveReport(); renderReportTasksTable(); }
+    if (tabKey === 'eval' && window.FMMS_CONTRACTOR_EVAL) { window.FMMS_CONTRACTOR_EVAL.renderView(); }
   }
 
   
@@ -3820,7 +3843,7 @@ const FMMS = (function() {
       }).join('');
     }
 
-    // FMMS Engineering Performance Scorecard (v3.1.6-ENT)
+    // FMMS Engineering Performance Scorecard (v3.2.0-ENT)
     const totalCount = tasks.length;
     const pmCount = tasks.filter(function(t) { return t.Type === 'PM'; }).length;
     const pmRatio = totalCount > 0 ? Math.round((pmCount / totalCount) * 100) : 65;
@@ -4441,7 +4464,7 @@ const FMMS = (function() {
       docId: 'CFG-TWPP-SYSTEM',
       docType: 'การตั้งค่าระบบและ URL การเชื่อมต่อ',
       actionTitle: 'บันทึกการตั้งค่าระบบส่วนกลาง & สร้าง QR Code ใหม่',
-      version: 'v3.1.6-ENT (Enterprise Config Updated)',
+      version: 'v3.2.0-ENT (Enterprise Config Updated)',
       details: 'อัปเดต Google Spreadsheet ID (' + state.config.spreadsheetId + ') และ Google Drive ID (' + state.config.driveFolderId + ') เรียบร้อยแล้ว พร้อมยืนยันข้อมูลทุกเครื่อง'
     });
     showToast('บันทึกการตั้งค่าระบบและสร้าง QR Code สำเร็จ', 'อัปเดต ID ของ Google Sheets และ Drive เรียบร้อย', 'success');
@@ -4994,7 +5017,7 @@ const FMMS = (function() {
       docId: 'GSHEET-FULL-SYNC',
       docType: 'ฐานข้อมูลระบบวิศวกรรมอาคาร FMMS (8 Tabs)',
       actionTitle: 'ส่งออกและยืนยันข้อมูลขึ้น Google Sheet Cloud สำเร็จ',
-      version: 'v3.1.6-ENT (Multi-Tab Master Database)',
+      version: 'v3.2.0-ENT (Multi-Tab Master Database)',
       details: 'ฐานข้อมูลทั้งหมด 8 แท็บ (Users, Tasks, Memos, Schedules, Costs, Vendors, Audits, Config) ถูกส่งไปยัง Google Sheet Data MA TWPP และได้รับการยืนยันข้อมูลทุกเครื่องเรียบร้อยแล้ว'
     });
   }
@@ -5654,6 +5677,7 @@ const FMMS = (function() {
     renderExecutiveDashboard();
     renderExecutivePipelineCards();
     renderExecutiveReport();
+    if (window.FMMS_CONTRACTOR_EVAL) window.FMMS_CONTRACTOR_EVAL.renderView();
     renderAdminUsersTable();
     renderSystemLogs();
   }
@@ -6506,6 +6530,10 @@ const FMMS = (function() {
               <button type="button" onclick="FMMS.handleSelectActiveProject('${p.ProjectID}'); FMMS.switchPilotSubTab('milestones');"
                 class="bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer" title="จัดการงวดงานและการเบิกจ่าย">
                 📋 งวดงาน
+              </button>
+              <button type="button" onclick="window.FMMS_CONTRACTOR_EVAL && window.FMMS_CONTRACTOR_EVAL.openModal('PROJECT','${p.ProjectID}')"
+                class="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 px-2.5 py-1 rounded text-xs font-semibold transition cursor-pointer" title="ประเมินผลงานและความคุ้มค่าต่อหน่วยของผู้รับเหมา">
+                ⭐ ประเมิน
               </button>
               ${canManage ? `
                 <button type="button" onclick="FMMS.editPilotProject('${p.ProjectID}')"
@@ -7508,7 +7536,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * LINE MESSAGING API ALERT ENGINE (v3.1.6-ENT)
+   * LINE MESSAGING API ALERT ENGINE (v3.2.0-ENT)
    * ==========================================================================
    */
   async function testLineAlert() {
@@ -7551,7 +7579,7 @@ const FMMS = (function() {
 
   /**
    * ==========================================================================
-   * PERSONAL TASK WELCOME POPUP ENGINE (v3.1.6-ENT)
+   * PERSONAL TASK WELCOME POPUP ENGINE (v3.2.0-ENT)
    * ==========================================================================
    */
   function showUserTaskWelcomePopup(user) {

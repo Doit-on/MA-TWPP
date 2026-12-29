@@ -33,7 +33,7 @@ const verJson = JSON.parse(fs.readFileSync(path.join(ROOT, 'version.json'), 'utf
 
 // 1. Syntax & Modular Budget Gate
 console.log('1. Syntax & Modular Budget Gate');
-const jsFiles = ['env.js', 'app.js', 'Code.gs', 'SecurityShield.gs'];
+const jsFiles = ['env.js', 'app.js', 'Code.gs', 'SecurityShield.gs', 'ContractorEval.gs'];
 fs.readdirSync(ASSETS_DIR).filter(f => f.endsWith('.js')).forEach(f => jsFiles.push(path.join('assets', f)));
 
 jsFiles.forEach(rel => {

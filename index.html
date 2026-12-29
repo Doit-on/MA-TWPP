@@ -20,8 +20,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
 
   <!-- Custom Styles -->
-  <link rel="stylesheet" href="style.css?v=3.1.6-ENT">
-  <link rel="stylesheet" href="assets/theme-pastel.css?v=3.1.6-ENT">
+  <link rel="stylesheet" href="style.css?v=3.2.0-ENT">
+  <link rel="stylesheet" href="assets/theme-pastel.css?v=3.2.0-ENT">
 </head>
 <body class="arch-workspace-bg text-slate-900 min-h-screen flex flex-col">
 
@@ -33,9 +33,9 @@
     <div class="max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-4 relative z-10">
       <div class="flex items-center gap-2 text-xs font-mono-code text-slate-300">
         <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-        <span>SYSTEM BUILD: <strong class="text-teal-400" id="landingBuildVer">v3.1.6-ENT (2026-12-29)</strong></span>
+        <span>SYSTEM BUILD: <strong class="text-teal-400" id="landingBuildVer">v3.2.0-ENT (2026-12-29)</strong></span>
         <span class="text-slate-600">|</span>
-        <span>FMMS ENTERPRISE VERSION: <strong class="text-teal-300">v3.1.6-ENT</strong></span>
+        <span>FMMS ENTERPRISE VERSION: <strong class="text-teal-300">v3.2.0-ENT</strong></span>
       </div>
       <div class="flex items-center gap-3 text-xs font-mono-code">
         <button type="button" onclick="FMMS.enterLoginFromLanding()" class="bg-teal-600 hover:bg-teal-500 text-white font-semibold px-4 py-1.5 rounded-md transition cursor-pointer shadow">
@@ -62,7 +62,7 @@
         <!-- v2.6.0 Release Feature Highlights Pill -->
         <div class="mt-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-teal-500/20 border border-teal-400/40 text-teal-200 text-xs font-mono-code">
           <span class="w-2 h-2 rounded-full bg-teal-400"></span>
-          <span>RELEASE v3.1.6-ENT (2026-12-29): Pastel Minimal × Bento Grid UI • ปุ่มแสดง/ซ่อนรหัสผ่าน • Cyber Security Shield 3 ชั้น • คู่มือในแอปพร้อมพิมพ์ A4</span>
+          <span>RELEASE v3.2.0-ENT (2026-12-29): Pastel Minimal × Bento Grid UI • ปุ่มแสดง/ซ่อนรหัสผ่าน • Cyber Security Shield 3 ชั้น • คู่มือในแอปพร้อมพิมพ์ A4</span>
         </div>
       </div>
 
@@ -150,7 +150,7 @@
           FMMS ENTERPRISE
         </div>
         <div class="text-[11px] font-mono-code uppercase tracking-widest text-teal-700 mt-1">
-          DATA MA TWPP • SYS VER: v3.1.6-ENT
+          DATA MA TWPP • SYS VER: v3.2.0-ENT
         </div>
       </div>
 
@@ -246,7 +246,7 @@
         </span>
         <span class="text-slate-600">|</span>
         <span class="font-mono-code text-teal-300">
-          SYS VER: <strong id="headerSysVersion">v3.1.6-ENT (2026-12-29)</strong>
+          SYS VER: <strong id="headerSysVersion">v3.2.0-ENT (2026-12-29)</strong>
         </span>
         <span class="text-slate-600 hidden sm:inline">|</span>
         <span class="font-mono-code text-slate-400 hidden sm:inline">
@@ -934,6 +934,11 @@
             <span>📋 คิวอนุมัติบันทึกข้อความ</span>
             <span id="execBadgePendingMemos" class="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500 text-white font-mono-code">0</span>
           </button>
+          <button type="button" id="execSubTabBtnEval" onclick="FMMS.switchExecutiveSubTab('eval')"
+            class="px-3.5 py-2 rounded-md text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition flex items-center gap-2 cursor-pointer">
+            <span>⭐ ประเมินผลงานผู้รับเหมา</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-mono-code font-semibold">฿/หน่วย</span>
+          </button>
         </div>
         <div class="flex items-center gap-2">
           <button type="button" onclick="FMMS.exportFullWorkbookXLS()" class="bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-md transition flex items-center gap-1.5 cursor-pointer">
@@ -1033,7 +1038,7 @@
           <div class="enterprise-card overflow-hidden">
             <div class="enterprise-panel-header px-5 py-3.5 flex items-center justify-between">
               <h3 class="text-sm font-bold text-slate-900">สรุปงบประมาณและปริมาณงานแยกตามหมวดวิศวกรรม (MEP Breakdown)</h3>
-              <span class="text-[11px] font-mono-code text-slate-500">SYS VER: v3.1.6-ENT</span>
+              <span class="text-[11px] font-mono-code text-slate-500">SYS VER: v3.2.0-ENT</span>
             </div>
             <div class="p-4 overflow-x-auto">
               <table class="w-full text-xs text-left border-collapse">
@@ -1151,7 +1156,7 @@
         </div>
       </div>
 
-      <!-- TAB 3: OPTION 1 - DEEP EXECUTIVE ANALYTICS, BUDGET CONTROL & PERFORMANCE REPORT (SYS VER: v3.1.6-ENT) -->
+      <!-- TAB 3: OPTION 1 - DEEP EXECUTIVE ANALYTICS, BUDGET CONTROL & PERFORMANCE REPORT (SYS VER: v3.2.0-ENT) -->
       <div id="execSubViewReport" class="hidden space-y-6">
         <!-- Report Header & Actions -->
         <div class="bg-white border border-slate-200 rounded-lg p-4 shadow-sm flex flex-wrap items-center justify-between gap-3">
@@ -1161,7 +1166,7 @@
               <span class="text-xs text-slate-500">รายงานสรุปผลการบริหารงานซ่อมบำรุงและควบคุมต้นทุนวิศวกรรมอาคาร</span>
             </div>
             <h3 class="text-base font-bold text-slate-900 mt-1">รายงานสรุปผู้บริหารเชิงลึก (Executive Analytical & Financial Report)</h3>
-            <p class="text-xs text-slate-500">เชื่อมโยงข้อมูล Data MA TWPP 8 แท็บ ระบบบริหารงานซ่อมบำรุงวิศวกรรมอาคาร Version v3.1.6-ENT</p>
+            <p class="text-xs text-slate-500">เชื่อมโยงข้อมูล Data MA TWPP 8 แท็บ ระบบบริหารงานซ่อมบำรุงวิศวกรรมอาคาร Version v3.2.0-ENT</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
             <button type="button" onclick="FMMS.printExecutiveReport()" class="bg-teal-700 hover:bg-teal-600 text-white text-xs font-semibold px-4 py-2 rounded-md transition shadow flex items-center gap-1.5 cursor-pointer">
@@ -1204,7 +1209,7 @@
               <h4 class="text-sm font-bold text-slate-900">การวิเคราะห์ต้นทุนและปริมาณงานแยกตาม 4 หมวดวิศวกรรมหลัก (MEP Breakdown)</h4>
               <p class="text-xs text-slate-500">HVAC (ปรับอากาศ) • Electrical (ไฟฟ้า) • Plumbing (สุขาภิบาล) • Fire & Safety (ดับเพลิง)</p>
             </div>
-            <span class="text-xs font-mono-code bg-teal-50 text-teal-800 px-2.5 py-1 rounded border border-teal-200 font-semibold">SYS VER: v3.1.6-ENT</span>
+            <span class="text-xs font-mono-code bg-teal-50 text-teal-800 px-2.5 py-1 rounded border border-teal-200 font-semibold">SYS VER: v3.2.0-ENT</span>
           </div>
 
           <div class="overflow-x-auto">
@@ -1227,12 +1232,12 @@
           </div>
         </div>
 
-        <!-- Section 3: FMMS Engineering Performance Scorecards (v3.1.6-ENT) & Contractor Ledger -->
+        <!-- Section 3: FMMS Engineering Performance Scorecards (v3.2.0-ENT) & Contractor Ledger -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <!-- FMMS Engineering Operational Health (v3.1.6-ENT) -->
+          <!-- FMMS Engineering Operational Health (v3.2.0-ENT) -->
           <div class="lg:col-span-5 enterprise-card overflow-hidden flex flex-col justify-between">
             <div class="enterprise-panel-header px-5 py-3.5">
-              <h4 class="text-sm font-bold text-slate-900">ดัชนีชี้วัดประสิทธิภาพงานวิศวกรรม (FMMS Performance Scorecard v3.1.6-ENT)</h4>
+              <h4 class="text-sm font-bold text-slate-900">ดัชนีชี้วัดประสิทธิภาพงานวิศวกรรม (FMMS Performance Scorecard v3.2.0-ENT)</h4>
               <p class="text-xs text-slate-500">เกณฑ์ประเมินการบำรุงรักษาเชิงป้องกันและประสิทธิผลงาน</p>
             </div>
             <div class="p-5 space-y-4 text-xs">
@@ -1347,10 +1352,13 @@
 
           <div class="p-3 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between text-xs text-slate-500 font-mono-code">
             <div>พบข้อมูลในรายงาน: <strong id="repTasksCountText" class="text-slate-900">0</strong> รายการ</div>
-            <div>SYS VER: <strong class="text-teal-700">v3.1.6-ENT</strong> | FONT: TH Sarabun New (12pt / 14pt / 16pt)</div>
+            <div>SYS VER: <strong class="text-teal-700">v3.2.0-ENT</strong> | FONT: TH Sarabun New (12pt / 14pt / 16pt)</div>
           </div>
         </div>
       </div>
+
+      <!-- TAB 4: CONTRACTOR PERFORMANCE EVALUATION & COST-PER-UNIT BENCHMARK (v3.2.0-ENT) -->
+      <div id="execSubViewEval" class="hidden space-y-6"></div>
     </section>
 
     <!-- ======================================================================
@@ -1419,7 +1427,7 @@
             </div>
 
 
-            <!-- LINE Messaging API Alert System Section (v3.1.6-ENT) -->
+            <!-- LINE Messaging API Alert System Section (v3.2.0-ENT) -->
             <div class="border-t border-slate-200 pt-4 mt-2">
               <div class="flex items-center justify-between mb-2">
                 <div class="flex items-center gap-2">
@@ -1882,7 +1890,7 @@
       <div class="memo-topbar-left">
         <span class="memo-badge">A4 STANDARD</span>
         <div class="memo-topbar-title">
-          พรีวิวเอกสารทางการ (A4 Standard Report) • FMMS <span class="text-teal-400 font-mono-code">v3.1.6-ENT</span>
+          พรีวิวเอกสารทางการ (A4 Standard Report) • FMMS <span class="text-teal-400 font-mono-code">v3.2.0-ENT</span>
         </div>
       </div>
 
@@ -2859,20 +2867,23 @@
     </div>
   </div>
 
-<script src="env.js?v=3.1.6-ENT"></script>
-  <script src="assets/config.js?v=3.1.6-ENT"></script>
-  <script src="assets/pdpa-guard.js?v=3.1.6-ENT"></script>
-  <script src="assets/sync-guard.js?v=3.1.6-ENT"></script>
-  <script src="assets/a4-templates.js?v=3.1.6-ENT"></script>
-  <script src="assets/a11y-theme.js?v=3.1.6-ENT"></script>
-  <script src="assets/security-hygiene.js?v=3.1.6-ENT"></script>
-  <script src="assets/user-manual.js?v=3.1.6-ENT"></script>
-  <script src="assets/ui-states.js?v=3.1.6-ENT"></script>
-  <script src="assets/thai-datepicker.js?v=3.1.6-ENT"></script>
-  <script src="app.js?v=3.1.6-ENT"></script>
+<script src="env.js?v=3.2.0-ENT"></script>
+  <script src="assets/config.js?v=3.2.0-ENT"></script>
+  <script src="assets/pdpa-guard.js?v=3.2.0-ENT"></script>
+  <script src="assets/sync-guard.js?v=3.2.0-ENT"></script>
+  <script src="assets/a4-templates.js?v=3.2.0-ENT"></script>
+  <script src="assets/a11y-theme.js?v=3.2.0-ENT"></script>
+  <script src="assets/security-hygiene.js?v=3.2.0-ENT"></script>
+  <script src="assets/user-manual.js?v=3.2.0-ENT"></script>
+  <script src="assets/ui-states.js?v=3.2.0-ENT"></script>
+  <script src="assets/thai-datepicker.js?v=3.2.0-ENT"></script>
+  <script src="assets/contractor-eval-a4.js?v=3.2.0-ENT"></script>
+  <script src="assets/contractor-eval-modal.js?v=3.2.0-ENT"></script>
+  <script src="assets/contractor-eval.js?v=3.2.0-ENT"></script>
+  <script src="app.js?v=3.2.0-ENT"></script>
 
   <!-- ========================================================================= -->
-  <!-- PERSONAL TASK WELCOME MODAL (v3.1.6-ENT)                                  -->
+  <!-- PERSONAL TASK WELCOME MODAL (v3.2.0-ENT)                                  -->
   <!-- ========================================================================= -->
   <div id="userTaskWelcomeModal" class="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm hidden flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-fadeIn">
@@ -2903,7 +2914,7 @@
           <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-300 font-mono-code" id="welcomePendingBadge">0 งาน</span>
         </div>
         <div class="text-[11px] text-slate-500 font-mono-code">
-          FMMS v3.1.6-ENT
+          FMMS v3.2.0-ENT
         </div>
       </div>
 
